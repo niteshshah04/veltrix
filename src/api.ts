@@ -153,6 +153,8 @@ const staticApiFiles: Record<string, string> = {
 }
 
 function withApiBase(path: string) {
+  // Public lookup files live beside the app, not under /api or /data.
+  if (!path.startsWith('/api/')) return path
   if (apiBaseUrl) return `${apiBaseUrl}${path}`
   if (import.meta.env.PROD) {
     const file = staticApiFiles[path]
