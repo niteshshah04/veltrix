@@ -3,6 +3,7 @@ export type ScannerRow = {
   sector: string
   marketCap: string
   marketCapCr: number | null
+  marketCapUsd?: number | null
   currentClose: number | null
   exchangeClose: number | null
   candleDate: string
@@ -54,13 +55,17 @@ export type ScannerSnapshot = {
 export type MarketUniverse = {
   companyNames: Record<string, string>
   ipoSymbols: Record<string, boolean>
-  fnoSymbols: Record<string, boolean>
+  fnoSymbols?: Record<string, boolean>
+  etfSymbols?: Record<string, boolean>
 }
+
+export type MarketCode = 'IN' | 'US'
 
 export type MarketIndex = {
   symbol: string
   displayName: string
-  exchangeClose: number | null
+  exchangeClose?: number | null
+  currentClose?: number | null
   chg1d: number | null
   chg1w: number | null
   chg1m: number | null
@@ -150,6 +155,10 @@ const staticApiFiles: Record<string, string> = {
   '/api/sector-cmf': 'sector-cmf.json',
   '/api/sector-share/history?limit=15': 'sector-share-history.json',
   '/api/user/index-watchlist': 'index-watchlist.json',
+  '/api/us/scanner/snapshot': 'us-scanner-snapshot.json',
+  '/api/us/sector-indices': 'us-sector-indices.json',
+  '/api/us/breadth/history?limit=365': 'us-breadth-history.json',
+  '/api/us/universe': 'us-universe.json',
 }
 
 function withApiBase(path: string) {
@@ -170,22 +179,26 @@ async function getJson<T>(path: string, signal: AbortSignal): Promise<T> {
   return response.json() as Promise<T>
 }
 
-export async function loadMarketData(signal: AbortSignal) {
+export async function loadMarketData(signal: AbortSignal, market: MarketCode = 'IN') {
+  const marketApiPrefix = market === 'US' ? '/api/us' : '/api'
   const [scanner, indexes, breadth, universe, nseCompanyNames] = await Promise.all([
-    getJson<SnapshotResponse>('/api/scanner/snapshot', signal),
-    getJson<MarketIndex[]>('/api/sector-indices', signal),
-    getJson<BreadthSnapshot[]>('/api/breadth/history?limit=365', signal),
-    getJson<MarketUniverse>('/api/universe', signal),
-    getJson<Record<string, string>>(`${import.meta.env.BASE_URL}nseCompanyNames.json`, signal),
+    getJson<SnapshotResponse>(`${marketApiPrefix}/scanner/snapshot`, signal),
+    getJson<MarketIndex[]>(`${marketApiPrefix}/sector-indices`, signal),
+    getJson<BreadthSnapshot[]>(`${marketApiPrefix}/breadth/history?limit=365`, signal),
+    getJson<MarketUniverse>(`${marketApiPrefix}/universe`, signal),
+    market === 'IN'
+      ? getJson<Record<string, string>>(`${import.meta.env.BASE_URL}nseCompanyNames.json`, signal)
+      : Promise.resolve({} as Record<string, string>),
   ])
 
+  const segmentSymbols: Record<string, boolean> = market === 'US' ? universe.etfSymbols ?? {} : universe.fnoSymbols ?? {}
   return {
     snapshot: scanner.snapshot,
     indexes,
     breadth,
     companyNames: { ...universe.companyNames, ...nseCompanyNames },
     ipoSymbols: universe.ipoSymbols,
-    fnoSymbols: universe.fnoSymbols,
+    segmentSymbols,
   }
 }
 

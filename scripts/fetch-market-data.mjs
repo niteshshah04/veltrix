@@ -12,6 +12,10 @@ const endpoints = {
   'sector-constituents.json': '/api/sector-indices/constituents',
   'sector-cmf.json': '/api/sector-cmf',
   'sector-share-history.json': '/api/sector-share/history?limit=15',
+  'us-scanner-snapshot.json': '/api/us/scanner/snapshot',
+  'us-sector-indices.json': '/api/us/sector-indices',
+  'us-breadth-history.json': '/api/us/breadth/history?limit=365',
+  'us-universe.json': '/api/us/universe',
 }
 
 await mkdir(outputDirectory, { recursive: true })
@@ -20,7 +24,7 @@ for (const [fileName, endpoint] of Object.entries(endpoints)) {
   const response = await fetch(`${apiOrigin}${endpoint}`, {
     headers: {
       Accept: 'application/json',
-      Referer: 'https://screeningmantis.com/',
+      Referer: endpoint.startsWith('/api/us/') ? 'https://screeningmantis.com/us' : 'https://screeningmantis.com/',
       'User-Agent': 'Mozilla/5.0 (compatible; VELTRIX-Pages/1.0)',
     },
     signal: AbortSignal.timeout(30_000),

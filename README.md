@@ -16,6 +16,8 @@ The dev server proxies these read-only requests to Screening Mantis:
 - `/api/breadth/history?limit=365` for market breadth cards
 - `/api/universe` for universe symbols and fallback company names
 
+Switching the market selector to US loads `/api/us/scanner/snapshot`, `/api/us/sector-indices`, `/api/us/breadth/history?limit=365`, and `/api/us/universe`. On GitHub Pages, the deployment workflow downloads both market snapshots and the browser selects the matching files locally.
+
 `public/nseCompanyNames.json` supplements the API’s abbreviated names with full company names from the [NSE equity list](https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv). API names remain as a fallback for symbols absent from that list.
 
 The Sectors tab loads `/api/sector-indices`, `/api/sector-indices/constituents`, `/api/sector-cmf`, `/api/sector-share/history?limit=15`, and `/api/user/index-watchlist` when opened. The watchlist endpoint requires a signed-in session. The supplied APIs do not include mutual fund flow data or historical stock advance/decline data, so those views identify the missing data instead of presenting estimates as source values.

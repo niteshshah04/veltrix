@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { loadMarketData, type ScannerRow } from './api'
+import { loadMarketData, type MarketCode, type ScannerRow } from './api'
 import {
   AppBar, Avatar, Box, Button, Chip, CssBaseline, IconButton, InputAdornment,
   Menu, MenuItem, Paper, Stack, Tab, Tabs, TextField, ThemeProvider,
@@ -86,7 +86,7 @@ function App() {
   const [stockSortDirection, setStockSortDirection] = useState<'asc' | 'desc'>('desc')
   const [stockColumnFilters, setStockColumnFilters] = useState<StockColumnFilters>({})
   const [stockFilterMenu, setStockFilterMenu] = useState<{ anchorEl: HTMLElement; key: StockFilterKey } | null>(null)
-  const [market, setMarket] = useState('IN')
+  const [market, setMarket] = useState<MarketCode>('IN')
   const [period, setPeriod] = useState('D')
   const [selected, setSelected] = useState<string[]>(['EMAs Aligned'])
   const [darvasLookback, setDarvasLookback] = useState<number[]>([1])
@@ -95,11 +95,13 @@ function App() {
   const [marketHealth, setMarketHealth] = useState(true)
   const [copied, setCopied] = useState(false)
   const tableScrollRef = useRef<HTMLDivElement | null>(null)
+  const getRowPrice = (row: ScannerRow) => market === 'US' ? row.currentClose ?? row.exchangeClose : row.exchangeClose ?? row.currentClose
   useEffect(() => {
     const controller = new AbortController()
     setLoading(true)
+    setMarketData(null)
     setLoadError(null)
-    loadMarketData(controller.signal)
+    loadMarketData(controller.signal, market)
       .then(data => setMarketData(data))
       .catch(error => {
         if (!controller.signal.aborted) setLoadError(error instanceof Error ? error.message : 'Unable to load market data')
@@ -108,12 +110,13 @@ function App() {
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [])
+  }, [market])
 
   const sortedStocks = useMemo(() => [...(marketData?.snapshot.results ?? [])].sort((a, b) => {
     const value = (row: ScannerRow): number | string | null => {
       if (stockSortKey === 'symbol' || stockSortKey === 'sector') return row[stockSortKey]
-      if (stockSortKey === 'price') return row.exchangeClose ?? row.currentClose
+      if (stockSortKey === 'price') return getRowPrice(row) ?? null
+      if (stockSortKey === 'marketCapCr') return market === 'US' ? row.marketCapUsd ?? null : row.marketCapCr
       if (stockSortKey === 'emas') return Number(row.aboveEma10) + Number(row.aboveEma20) + Number(row.aboveEma50) + Number(row.aboveEma200)
       return row[stockSortKey] ?? null
     }
@@ -123,7 +126,7 @@ function App() {
     if (right == null) return -1
     const comparison = typeof left === 'string' && typeof right === 'string' ? left.localeCompare(right) : Number(left) - Number(right)
     return comparison * (stockSortDirection === 'asc' ? 1 : -1)
-  }), [marketData, stockSortKey, stockSortDirection])
+  }), [marketData, market, stockSortKey, stockSortDirection])
   const sectorOptions = useMemo(() => [...new Set(sortedStocks.map(row => row.sector).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [sortedStocks])
   const indexLookup = useMemo(() => new Map((marketData?.indexes ?? []).map(index => [index.symbol, index])), [marketData])
   const darvasPivotHistoryAvailable = useMemo(() => (marketData?.snapshot.results ?? []).some(row => row.dailyPivots != null && row.prevDailyPivots != null && row.r1CrossedAgos != null), [marketData])
@@ -145,7 +148,7 @@ function App() {
     if (searchTerm) return `${row.symbol} ${companyName} ${row.sector}`.toLowerCase().includes(searchTerm)
     if (marketCapFilter !== 'All market cap' && row.marketCap !== marketCapFilter) return false
     if (sectorFilter !== 'All sector' && row.sector !== sectorFilter) return false
-    const price = row.exchangeClose ?? row.currentClose
+    const price = getRowPrice(row)
     const filter = stockColumnFilters
     const tickerStart = row.symbol[0]?.toUpperCase() ?? ''
     if (filter.ticker === 'a-f' && !/[A-F]/.test(tickerStart)) return false
@@ -200,9 +203,9 @@ function App() {
     if (filter.rsRank === 'over-80' && !(row.rsRankT0 != null && row.rsRankT0 > 80)) return false
     if (filter.rsRank === 'over-90' && !(row.rsRankT0 != null && row.rsRankT0 > 90)) return false
     if (filter.rsRank === 'under-20' && !(row.rsRankT0 != null && row.rsRankT0 < 20)) return false
-    const isFno = !!marketData?.fnoSymbols[row.symbol]
-    if (segmentFilter === 'fno' && !isFno) return false
-    if (segmentFilter === 'non-fno' && isFno) return false
+    const isSegmentMatch = !!marketData?.segmentSymbols[row.symbol]
+    if (segmentFilter === 'fno' && !isSegmentMatch) return false
+    if (segmentFilter === 'non-fno' && isSegmentMatch) return false
     return selected.every(filter => {
       if (filter === 'EMAs Aligned') {
         if (row.currentClose == null) return false
@@ -238,10 +241,12 @@ function App() {
   const tableRows = visibleRows.slice(0, displayLimit)
   const breadth = marketData?.breadth[marketData.breadth.length - 1]
   const previousBreadth = marketData && marketData.breadth.length > 1 ? marketData.breadth[marketData.breadth.length - 2] : undefined
-  const indexCards = [
-    ['NIFTY 50', 'Nifty 50'], ['NIFTY 100', 'Nifty LargeCap 100'],
-    ['NIFTY MIDCAP 150', 'Nifty MidCap 150'], ['NIFTY SMLCAP 250', 'Nifty SmallCap 250'],
-  ] as const
+  const indexCards: [string, string][] = market === 'US'
+    ? (marketData?.indexes.slice(0, 4).map(index => [index.symbol, index.displayName]) ?? [])
+    : [
+      ['NIFTY 50', 'Nifty 50'], ['NIFTY 100', 'Nifty LargeCap 100'],
+      ['NIFTY MIDCAP 150', 'Nifty MidCap 150'], ['NIFTY SMLCAP 250', 'Nifty SmallCap 250'],
+    ]
   const healthCards = breadth ? [
     ['Advance / decline', breadth.all.advDecRatio, 'advDecRatio'],
     ['Above 20 EMA', breadth.all.pctAboveEma20, 'pctAboveEma20'],
@@ -273,7 +278,7 @@ function App() {
         ? [{ value: 'all', label: 'Any daily pivot' }, { value: 'present', label: 'Pivot available' }, ...[...new Set(sortedStocks.map(row => row.dailyZone).filter((zone): zone is string => !!zone))].sort().map(zone => ({ value: zone, label: zone }))]
         : stockFilterMenu?.key === 'weeklyPivot'
           ? [{ value: 'all', label: 'Any weekly pivot' }, { value: 'present', label: 'Pivot available' }, ...[...new Set(sortedStocks.map(row => row.weeklyZone).filter((zone): zone is string => !!zone))].sort().map(zone => ({ value: zone, label: zone }))]
-      : stockFilterMenu ? stockFilterOptions[stockFilterMenu.key] : []
+      : stockFilterMenu ? stockFilterOptions[stockFilterMenu.key].map(option => ({ ...option, label: market === 'US' ? option.label.replace(/₹/g, '$') : option.label })) : []
   const activeSortLabel = ({ marketCapCr: 'Market cap', symbol: 'Ticker', sector: 'Sector', price: 'Price', chg1d: '1D change', rsi: 'RSI', volRatio1d9d: 'Volume', gapPct: 'Gap', w52HighDist: '52W high', emas: 'EMAs', emaDistPct: '% from 20EMA', emaCrossCandles: 'EMA cross', dailyZone: 'D-Pivot', weeklyZone: 'W-Pivot', breakoutGain: 'BO Candle %', stage2Score: 'Stage 2', rsSwing: 'RS', rsRankT0: 'RS rank T0' } satisfies Record<StockSortKey, string>)[stockSortKey]
 
   return (
@@ -286,7 +291,17 @@ function App() {
             <Box className="brand"><img className="brand-logo" src={`${import.meta.env.BASE_URL}veltrix-logo.svg`} alt="VELTRIX" /></Box>
             <TextField className="search" size="small" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search symbol, company, or sector (search overrides applied filters)" slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchRoundedIcon /></InputAdornment>, endAdornment: <InputAdornment position="end"><kbd>/</kbd></InputAdornment> } }} />
             <Stack direction="row" spacing={0.8} sx={{ alignItems: 'center' }} className="header-actions">
-              <ToggleButtonGroup exclusive value={market} onChange={(_, value) => value && setMarket(value)} size="small" className="market-toggle"><ToggleButton value="IN">IN</ToggleButton><ToggleButton value="US">US</ToggleButton></ToggleButtonGroup>
+              <ToggleButtonGroup exclusive value={market} onChange={(_, value: MarketCode | null) => {
+                if (!value || value === market) return
+                setMarket(value)
+                setMarketCapFilter('All market cap')
+                setSectorFilter('All sector')
+                setSegmentFilter('all')
+                setStockColumnFilters({})
+                setDisplayLimit(100)
+                setQuery('')
+                setActiveTab(0)
+              }} size="small" className="market-toggle"><ToggleButton value="IN">IN</ToggleButton><ToggleButton value="US">US</ToggleButton></ToggleButtonGroup>
               <Tooltip title="Favorites"><IconButton><FavoriteBorderRoundedIcon color="error" /></IconButton></Tooltip><Tooltip title="Messages"><IconButton><ChatBubbleOutlineRoundedIcon /></IconButton></Tooltip><Tooltip title="Help"><IconButton><HelpOutlineRoundedIcon /></IconButton></Tooltip><Tooltip title="Theme"><IconButton><DarkModeOutlinedIcon /></IconButton></Tooltip><Avatar className="profile">S</Avatar>
             </Stack>
           </Toolbar>
@@ -296,7 +311,8 @@ function App() {
           <Paper variant="outlined" className="indices">
             {indexCards.map(([symbol, name]) => {
               const item = indexLookup.get(symbol)
-              return <Box className="index-item" key={symbol}><Typography>{name}</Typography><strong>{item?.exchangeClose == null ? '—' : item.exchangeClose.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</strong><b>{item?.chg1d == null ? '—' : `${item.chg1d > 0 ? '+' : ''}${item.chg1d.toFixed(2)}%`}</b></Box>
+              const indexClose = item?.exchangeClose ?? item?.currentClose
+              return <Box className="index-item" key={symbol}><Typography>{name}</Typography><strong>{indexClose == null ? '—' : indexClose.toLocaleString(market === 'US' ? 'en-US' : 'en-IN', { maximumFractionDigits: 2 })}</strong><b>{item?.chg1d == null ? '—' : `${item.chg1d > 0 ? '+' : ''}${item.chg1d.toFixed(2)}%`}</b></Box>
             })}
           </Paper>
           <Paper variant="outlined" className="health-grid">
@@ -330,9 +346,10 @@ function App() {
                   ? 'Above available daily EMAs, within 20% of the 52-week high, with a recent R1 cross and a contracting daily pivot range.'
                   : 'Above available daily EMAs and within 20% of the 52-week high. The public feed does not include daily pivot-cross history, so the R1 contraction check is unavailable.'
                 : supportedRecommendations.has(label) ? '' : 'This filter needs fields that are not included in the public market snapshot'
-              const chip = <Chip label={isSegment ? <span className="segment-chip-label">{segmentFilter === 'all' ? label : segmentFilter === 'fno' ? 'F&O stocks' : 'Non F&O'}<KeyboardArrowDownRoundedIcon /></span> : label} disabled={!supportedRecommendations.has(label)} onClick={event => { if (isSegment) setSegmentMenuAnchor(event.currentTarget); else { setDisplayLimit(100); if (label === 'Darvas Filter') setSelected(current => current.includes(label) ? current.filter(item => item !== label) : [label]); else toggleRecommendation(label) } }} variant={isChosen ? 'filled' : 'outlined'} className={`recommend-chip ${isChosen ? 'chosen' : ''}`} />
+              const segmentLabel = segmentFilter === 'all' ? label : segmentFilter === 'fno' ? market === 'US' ? 'ETF stocks' : 'F&O stocks' : market === 'US' ? 'Non-ETF' : 'Non F&O'
+              const chip = <Chip label={isSegment ? <span className="segment-chip-label">{segmentLabel}<KeyboardArrowDownRoundedIcon /></span> : label} disabled={!supportedRecommendations.has(label)} onClick={event => { if (isSegment) setSegmentMenuAnchor(event.currentTarget); else { setDisplayLimit(100); if (label === 'Darvas Filter') setSelected(current => current.includes(label) ? current.filter(item => item !== label) : [label]); else toggleRecommendation(label) } }} variant={isChosen ? 'filled' : 'outlined'} className={`recommend-chip ${isChosen ? 'chosen' : ''}`} />
               return <Tooltip key={label} title={tooltip}><span className="recommend-chip-wrap">{chip}{label === 'Darvas Filter' && <IconButton size="small" className={`darvas-chip-settings ${isChosen ? 'chosen' : ''}`} aria-label="Configure Darvas Filter lookback" onClick={event => setDarvasLookbackAnchor(event.currentTarget)}><TuneRoundedIcon /></IconButton>}</span></Tooltip>
-            })}</Stack><Menu anchorEl={segmentMenuAnchor} open={Boolean(segmentMenuAnchor)} onClose={() => setSegmentMenuAnchor(null)}><MenuItem selected={segmentFilter === 'all'} onClick={() => { setSegmentFilter('all'); setSegmentMenuAnchor(null); setDisplayLimit(100) }}>All stocks</MenuItem><MenuItem selected={segmentFilter === 'fno'} onClick={() => { setSegmentFilter('fno'); setSegmentMenuAnchor(null); setDisplayLimit(100) }}>F&amp;O stocks</MenuItem><MenuItem selected={segmentFilter === 'non-fno'} onClick={() => { setSegmentFilter('non-fno'); setSegmentMenuAnchor(null); setDisplayLimit(100) }}>Exclude F&amp;O stocks</MenuItem></Menu><Menu anchorEl={darvasLookbackAnchor} open={Boolean(darvasLookbackAnchor)} onClose={() => setDarvasLookbackAnchor(null)}><MenuItem disabled>R1 cross lookback</MenuItem>{[1, 2, 3, 4, 5].map(session => <MenuItem key={session} selected={darvasLookback.includes(session)} onClick={() => { setDarvasLookback(current => current.includes(session) ? current.length > 1 ? current.filter(value => value !== session) : current : [...current, session].sort((a, b) => a - b)); setDisplayLimit(100) }}>{session === 1 ? 'Today' : `${session - 1} sessions ago`}</MenuItem>)}</Menu><Button className="clear-button" onClick={() => { setSelected([]); setMarketCapFilter('All market cap'); setSectorFilter('All sector'); setSegmentFilter('all'); setStockColumnFilters({}); setQuery(''); setDisplayLimit(100) }}>Clear all</Button><IconButton className="share-button"><ShareOutlinedIcon /></IconButton></Box>
+            })}</Stack><Menu anchorEl={segmentMenuAnchor} open={Boolean(segmentMenuAnchor)} onClose={() => setSegmentMenuAnchor(null)}><MenuItem selected={segmentFilter === 'all'} onClick={() => { setSegmentFilter('all'); setSegmentMenuAnchor(null); setDisplayLimit(100) }}>All stocks</MenuItem><MenuItem selected={segmentFilter === 'fno'} onClick={() => { setSegmentFilter('fno'); setSegmentMenuAnchor(null); setDisplayLimit(100) }}>{market === 'US' ? 'ETF stocks' : 'F&O stocks'}</MenuItem><MenuItem selected={segmentFilter === 'non-fno'} onClick={() => { setSegmentFilter('non-fno'); setSegmentMenuAnchor(null); setDisplayLimit(100) }}>{market === 'US' ? 'Exclude ETFs' : 'Exclude F&O stocks'}</MenuItem></Menu><Menu anchorEl={darvasLookbackAnchor} open={Boolean(darvasLookbackAnchor)} onClose={() => setDarvasLookbackAnchor(null)}><MenuItem disabled>R1 cross lookback</MenuItem>{[1, 2, 3, 4, 5].map(session => <MenuItem key={session} selected={darvasLookback.includes(session)} onClick={() => { setDarvasLookback(current => current.includes(session) ? current.length > 1 ? current.filter(value => value !== session) : current : [...current, session].sort((a, b) => a - b)); setDisplayLimit(100) }}>{session === 1 ? 'Today' : `${session - 1} sessions ago`}</MenuItem>)}</Menu><Button className="clear-button" onClick={() => { setSelected([]); setMarketCapFilter('All market cap'); setSectorFilter('All sector'); setSegmentFilter('all'); setStockColumnFilters({}); setQuery(''); setDisplayLimit(100) }}>Clear all</Button><IconButton className="share-button"><ShareOutlinedIcon /></IconButton></Box>
             <Box className="result-meta"><Typography>{marketData?.snapshot.scanDate.split('-').reverse().join('-') ?? 'Loading market scan'} · <strong>{loading ? 'Loading stocks…' : `${visibleRows.length.toLocaleString('en-IN')} stocks`}</strong></Typography><Typography>{loadError ? <span className="api-error">Market data unavailable: {loadError}</span> : <>Active sort: <strong>{activeSortLabel} {stockSortDirection}</strong></>}</Typography></Box>
             {missingTableMetrics.length > 0 && <Typography className="darvas-feed-note">Current feed omits {missingTableMetrics.join(', ')} fields. Those column values show — until supplied.</Typography>}
             <Box className="table-scroll" ref={tableScrollRef}>
@@ -351,8 +368,8 @@ function App() {
                   </tr>
                   <tr className="column-head">
                     <th>#</th><th>MY WATCHLIST<small>◯ &nbsp;◯ &nbsp;◯<br />A &nbsp; B &nbsp; C</small></th>
-                    {renderStockHeader('M.CAP CR.', 'marketCapCr', 'marketCap')}{renderStockHeader('TICKER', 'symbol', 'ticker')}{renderStockHeader('SECTOR', 'sector', 'sector')}
-                    {renderStockHeader('PRICE (₹)', 'price', 'price', 'Latest close')}{renderStockHeader('1D%', 'chg1d', 'change')}{renderStockHeader('RSI', 'rsi', 'rsi')}{renderStockHeader('VOLUME', 'volRatio1d9d', 'volume', '1D / 9D')}{renderStockHeader('GAP', 'gapPct', 'gap', 'Opening')}{renderStockHeader('52W HIGH', 'w52HighDist', 'high')}
+                    {renderStockHeader(market === 'US' ? 'M.CAP $B' : 'M.CAP CR.', 'marketCapCr', 'marketCap')}{renderStockHeader('TICKER', 'symbol', 'ticker')}{renderStockHeader('SECTOR', 'sector', 'sector')}
+                    {renderStockHeader(market === 'US' ? 'PRICE ($)' : 'PRICE (₹)', 'price', 'price', 'Latest close')}{renderStockHeader('1D%', 'chg1d', 'change')}{renderStockHeader('RSI', 'rsi', 'rsi')}{renderStockHeader('VOLUME', 'volRatio1d9d', 'volume', '1D / 9D')}{renderStockHeader('GAP', 'gapPct', 'gap', 'Opening')}{renderStockHeader('52W HIGH', 'w52HighDist', 'high')}
                     {renderStockHeader('EMAS', 'emas', 'emas')}{renderStockHeader('% FROM 20EMA', 'emaDistPct', 'distance')}{renderStockHeader('EMA CROSS', 'emaCrossCandles', 'cross', '10 × 20')}
                     {renderStockHeader('D-PIVOT', 'dailyZone', 'dailyPivot')}{renderStockHeader('W-PIVOT', 'weeklyZone', 'weeklyPivot')}{renderStockHeader('BO CANDLE %', 'breakoutGain', 'breakout')}{renderStockHeader('STAGE 2', 'stage2Score', 'stage2')}{renderStockHeader('RS', 'rsSwing', 'rs', 'momentum')}{renderStockHeader('RS RANK HISTORY', 'rsRankT0', 'rsRank', 'T-30 · T-15 · T-5 · T0')}
                   </tr>
@@ -363,9 +380,9 @@ function App() {
                     const breakoutDate = formatShortDate(row.breakoutDate ?? row.breakoutCandles?.[0]?.date)
                     const rankHistory = [row.rsRankT30, row.rsRankT15, row.rsRankT5, row.rsRankT0]
                     return <tr key={row.symbol}>
-                      <td className="muted-cell">{i + 1}</td><td className="watch-circles"><span>○</span><span>○</span><span>○</span></td><td className="right">{row.marketCapCr == null ? '—' : Math.round(row.marketCapCr).toLocaleString('en-IN')}</td>
+                      <td className="muted-cell">{i + 1}</td><td className="watch-circles"><span>○</span><span>○</span><span>○</span></td><td className="right">{market === 'US' ? row.marketCapUsd == null ? '—' : (row.marketCapUsd / 1_000_000_000).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : row.marketCapCr == null ? '—' : Math.round(row.marketCapCr).toLocaleString('en-IN')}</td>
                       <td className="ticker"><Tooltip title={`${marketData?.companyNames[row.symbol] || row.symbol} - ${row.sector}`} placement="top" arrow><span className="ticker-label"><BarChartRoundedIcon /><span className="ticker-copy"><strong>{row.symbol}</strong><small>{marketData?.companyNames[row.symbol] || row.symbol}</small></span></span></Tooltip><VisibilityOutlinedIcon className="row-eye" /></td><td className="sector-cell">{row.sector}</td>
-                      <td className="right">{(row.exchangeClose ?? row.currentClose) == null ? '—' : (row.exchangeClose ?? row.currentClose)!.toLocaleString('en-IN', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td><td><span className={`metric-pill ${(row.chg1d ?? 0) <= 2 ? 'outlined' : ''}`}>{row.chg1d == null ? '—' : `${row.chg1d > 0 ? '+' : ''}${row.chg1d.toFixed(1)}%`}</span></td>
+                      <td className="right">{getRowPrice(row) == null ? '—' : getRowPrice(row)!.toLocaleString(market === 'US' ? 'en-US' : 'en-IN', { minimumFractionDigits: market === 'US' ? 2 : 1, maximumFractionDigits: market === 'US' ? 2 : 1 })}</td><td><span className={`metric-pill ${(row.chg1d ?? 0) <= 2 ? 'outlined' : ''}`}>{row.chg1d == null ? '—' : `${row.chg1d > 0 ? '+' : ''}${row.chg1d.toFixed(1)}%`}</span></td>
                       <td>{row.rsi == null ? '—' : row.rsi.toFixed(0)} <i className={row.rsi != null && row.rsi < 50 ? 'dot red' : 'dot'} /></td><td>{row.volRatio1d9d == null ? '—' : `${row.volRatio1d9d.toFixed(1)}x`}</td><td><span className="metric-pill outlined">{row.gapPct == null ? '—' : `${row.gapPct > 0 ? '+' : ''}${row.gapPct.toFixed(1)}%`}</span></td><td>{row.w52HighDist == null ? '—' : `${row.w52HighDist.toFixed(1)}%`}</td>
                       <td><Stack direction="row" spacing={0.5}>{([[10, row.aboveEma10], [20, row.aboveEma20], [50, row.aboveEma50], [200, row.aboveEma200]] as const).map(([period, above]) => <span key={period} className={`ema-tag ${above ? '' : 'ema-tag--off'}`}>{period}</span>)}</Stack></td><td>{row.emaDistPct == null ? '—' : `${row.emaDistPct.toFixed(1)}%`}</td><td><span className={`ema-cross ${row.emaCross === 'bull' ? 'ema-cross--bull' : ''}`}>{row.emaCrossCandles == null ? '—' : `${row.emaCrossCandles} days`}</span></td>
                       <td>{row.dailyZone ?? '—'}</td><td>{row.weeklyZone ?? '—'}</td>
