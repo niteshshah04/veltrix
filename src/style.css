@@ -571,6 +571,7 @@ body { min-width: 360px; background: #f4f7f5; }
 
 /* Keep the sticky header above frozen body cells during vertical scrolling. */
 .results-card .table-scroll { isolation: isolate; }
+.stock-table thead { position: relative !important; z-index: 50 !important; }
 .stock-table .group-head th { box-sizing: border-box; height: 36px !important; min-height: 36px !important; padding-top: 4px !important; padding-bottom: 4px !important; white-space: nowrap; }
 .stock-table .group-head th,
 .stock-table .group-head th:first-child,
