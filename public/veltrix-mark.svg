@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-labelledby="title">
+  <title id="title">VELTRIX</title>
+  <defs>
+    <linearGradient id="v-blue" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0755ef" />
+      <stop offset="1" stop-color="#00d5d8" />
+    </linearGradient>
+    <linearGradient id="trend-green" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#00d5d8" />
+      <stop offset="1" stop-color="#00d786" />
+    </linearGradient>
+  </defs>
+  <path d="M18 44h48l63 133-28 45z" fill="#071b46" />
+  <path d="m98 222 58-178h48l-77 178z" fill="url(#v-blue)" />
+  <path d="M78 143v-37h16v37zm27-17V81h17v45zm28-19V55h18v52z" fill="url(#trend-green)" />
+  <path d="M40 155c48-11 96-42 138-92" fill="none" stroke="#00d5d8" stroke-linecap="round" stroke-width="6" />
+  <path d="m172 53 34-30-8 44-9-12-14 12z" fill="#00d786" />
+</svg>

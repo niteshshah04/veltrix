@@ -1,0 +1,204 @@
+export type ScannerRow = {
+  symbol: string
+  sector: string
+  marketCap: string
+  marketCapCr: number | null
+  currentClose: number | null
+  exchangeClose: number | null
+  candleDate: string
+  chg1d: number | null
+  rsi: number | null
+  volRatio1d9d: number | null
+  gapPct: number | null
+  w52HighDist: number | null
+  aboveEma10: boolean
+  aboveEma20: boolean
+  aboveEma50: boolean
+  aboveEma200: boolean
+  ema10: number | null
+  ema20: number | null
+  ema50: number | null
+  ema200: number | null
+  rsiAboveMa: boolean
+  chg1w: number | null
+  chg1m: number | null
+  emaDistPct: number | null
+  emaCross: string | null
+  emaCrossCandles: number | null
+  pass: boolean
+  dailyZone?: string | null
+  weeklyZone?: string | null
+  breakoutGain?: number | null
+  breakoutDate?: string | null
+  breakoutCandles?: { gain: number; daysAgo: number; date?: string }[]
+  stage2Score?: number | null
+  stage2Pass?: boolean | null
+  rsSwing?: number | null
+  rsRankT30?: number | null
+  rsRankT15?: number | null
+  rsRankT5?: number | null
+  rsRankT0?: number | null
+  dailyPivots?: { r1: number; s1: number } | null
+  prevDailyPivots?: { r1: number; s1: number } | null
+  r1CrossedAgos?: number[] | null
+}
+
+export type ScannerSnapshot = {
+  id: string
+  scanTime: string
+  scanDate: string
+  total: number
+  results: ScannerRow[]
+}
+
+export type MarketUniverse = {
+  companyNames: Record<string, string>
+  ipoSymbols: Record<string, boolean>
+  fnoSymbols: Record<string, boolean>
+}
+
+export type MarketIndex = {
+  symbol: string
+  displayName: string
+  exchangeClose: number | null
+  chg1d: number | null
+  chg1w: number | null
+  chg1m: number | null
+}
+
+export type BreadthSnapshot = {
+  date: string
+  all: {
+    pctAboveEma20: number
+    pctAboveEma200: number
+    pctAboveRsi60: number
+    pctAboveDailyPivot: number
+    pctNear52wHigh: number
+    advDecRatio: number
+    pctWithBreakout: number
+  }
+}
+
+export type SectorIndexRow = {
+  symbol: string
+  displayName: string
+  currentClose: number | null
+  exchangeClose: number | null
+  chg1d: number | null
+  chg1w: number | null
+  w52HighDist: number | null
+  rsi: number | null
+  wRsi: number | null
+  ema10: number | null
+  ema20: number | null
+  ema50: number | null
+  ema200: number | null
+  aboveEma10: boolean
+  aboveEma20: boolean
+  aboveEma50: boolean
+  aboveEma200: boolean
+  wEma10?: number | null
+  wEma20?: number | null
+  wEma50?: number | null
+  wEma200?: number | null
+  wAboveEma10?: boolean
+  wAboveEma20?: boolean
+  wAboveEma50?: boolean
+  wAboveEma200?: boolean
+  emaDistPct: number | null
+  emaCross: string | null
+  emaCrossCandles: number | null
+  wEmaCross?: string | null
+  wEmaCrossCandles?: number | null
+  dailyZone: string | null
+  weeklyZone: string | null
+  rsRankT30: number | null
+  rsRankT15: number | null
+  rsRankT5: number | null
+  rsRankT0: number | null
+  [key: string]: unknown
+}
+
+export type SectorCmfSnapshot = {
+  date: string
+  bucketDates: { today: string; week1: string; week2: string; month1: string }
+  sectors: Record<string, { today: number; week1: number; week2: number; month1: number; trend: string }>
+}
+
+export type SectorShareDay = {
+  date: string
+  sectors: Record<string, { shareTodayPct: number; shareChangePts1d: number }>
+}
+
+type ApiResult<T> = { data: T | null; error: string | null }
+export type SectorData = {
+  indices: ApiResult<SectorIndexRow[]>
+  constituents: ApiResult<Record<string, string[]>>
+  cmf: ApiResult<SectorCmfSnapshot>
+  shareHistory: ApiResult<SectorShareDay[]>
+  watchlist: ApiResult<unknown>
+}
+
+type SnapshotResponse = { snapshot: ScannerSnapshot }
+const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '')
+const withApiBase = (path: string) => `${apiBaseUrl}${path}`
+
+async function getJson<T>(path: string, signal: AbortSignal): Promise<T> {
+  const response = await fetch(withApiBase(path), { signal, headers: { Accept: 'application/json' } })
+  if (!response.ok) throw new Error(`Request for ${path} failed (${response.status})`)
+  return response.json() as Promise<T>
+}
+
+export async function loadMarketData(signal: AbortSignal) {
+  const [scanner, indexes, breadth, universe, nseCompanyNames] = await Promise.all([
+    getJson<SnapshotResponse>('/api/scanner/snapshot', signal),
+    getJson<MarketIndex[]>('/api/sector-indices', signal),
+    getJson<BreadthSnapshot[]>('/api/breadth/history?limit=365', signal),
+    getJson<MarketUniverse>('/api/universe', signal),
+    getJson<Record<string, string>>(`${import.meta.env.BASE_URL}nseCompanyNames.json`, signal),
+  ])
+
+  return {
+    snapshot: scanner.snapshot,
+    indexes,
+    breadth,
+    companyNames: { ...universe.companyNames, ...nseCompanyNames },
+    ipoSymbols: universe.ipoSymbols,
+    fnoSymbols: universe.fnoSymbols,
+  }
+}
+
+async function getApiResult<T>(path: string, signal: AbortSignal): Promise<ApiResult<T>> {
+  try {
+    return { data: await getJson<T>(path, signal), error: null }
+  } catch (error) {
+    if (signal.aborted) throw error
+    return { data: null, error: error instanceof Error ? error.message : `Request for ${path} failed` }
+  }
+}
+
+async function getWatchlistResult(signal: AbortSignal): Promise<ApiResult<unknown>> {
+  try {
+    const response = await fetch(withApiBase('/api/user/index-watchlist'), { signal, headers: { Accept: 'application/json' } })
+    const body: unknown = await response.json()
+    if (!response.ok) {
+      const message = body && typeof body === 'object' && 'error' in body ? String(body.error) : `Request failed (${response.status})`
+      return { data: null, error: message }
+    }
+    return { data: body, error: null }
+  } catch (error) {
+    if (signal.aborted) throw error
+    return { data: null, error: error instanceof Error ? error.message : 'Index watchlist unavailable' }
+  }
+}
+
+export async function loadSectorData(signal: AbortSignal): Promise<SectorData> {
+  const [indices, constituents, cmf, shareHistory, watchlist] = await Promise.all([
+    getApiResult<SectorIndexRow[]>('/api/sector-indices', signal),
+    getApiResult<Record<string, string[]>>('/api/sector-indices/constituents', signal),
+    getApiResult<SectorCmfSnapshot>('/api/sector-cmf', signal),
+    getApiResult<SectorShareDay[]>('/api/sector-share/history?limit=15', signal),
+    getWatchlistResult(signal),
+  ])
+  return { indices, constituents, cmf, shareHistory, watchlist }
+}
