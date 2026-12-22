@@ -141,7 +141,26 @@ export type SectorData = {
 
 type SnapshotResponse = { snapshot: ScannerSnapshot }
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '')
-const withApiBase = (path: string) => `${apiBaseUrl}${path}`
+const staticApiFiles: Record<string, string> = {
+  '/api/scanner/snapshot': 'scanner-snapshot.json',
+  '/api/sector-indices': 'sector-indices.json',
+  '/api/breadth/history?limit=365': 'breadth-history.json',
+  '/api/universe': 'universe.json',
+  '/api/sector-indices/constituents': 'sector-constituents.json',
+  '/api/sector-cmf': 'sector-cmf.json',
+  '/api/sector-share/history?limit=15': 'sector-share-history.json',
+  '/api/user/index-watchlist': 'index-watchlist.json',
+}
+
+function withApiBase(path: string) {
+  if (apiBaseUrl) return `${apiBaseUrl}${path}`
+  if (import.meta.env.PROD) {
+    const file = staticApiFiles[path]
+    if (!file) throw new Error(`No static market-data file is configured for ${path}`)
+    return `${import.meta.env.BASE_URL}data/${file}`
+  }
+  return path
+}
 
 async function getJson<T>(path: string, signal: AbortSignal): Promise<T> {
   const response = await fetch(withApiBase(path), { signal, headers: { Accept: 'application/json' } })

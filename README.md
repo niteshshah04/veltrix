@@ -20,12 +20,12 @@ The dev server proxies these read-only requests to Screening Mantis:
 
 The Sectors tab loads `/api/sector-indices`, `/api/sector-indices/constituents`, `/api/sector-cmf`, `/api/sector-share/history?limit=15`, and `/api/user/index-watchlist` when opened. The watchlist endpoint requires a signed-in session. The supplied APIs do not include mutual fund flow data or historical stock advance/decline data, so those views identify the missing data instead of presenting estimates as source values.
 
-The public API is same-origin on Screening Mantis and does not provide cross-origin browser access. The Vite proxy is for local development. A deployed app needs an equivalent server-side `/api` reverse proxy pointed at `https://screeningmantis.com`.
+The public API is same-origin on Screening Mantis and does not provide cross-origin browser access. GitHub Pages cannot run the Vite proxy, so the Pages workflow fetches public API snapshots server-side before building and serves those snapshots from the site. The browser loads the generated files from the site's `/data/` directory, avoiding unsupported `/api` requests on GitHub Pages. Data refreshes on each deployment and weekdays at 10:15 UTC. The signed-in index watchlist remains empty on static hosting.
 
 ## Deploy to GitHub Pages
 
 The workflow in `.github/workflows/deploy-pages.yml` builds and deploys the app when changes are pushed to `main`. In the repository's Pages settings, choose **GitHub Actions** as the build and deployment source. Vite uses relative asset paths so the site works from a project path such as `https://niteshshah04.github.io/VELTRIX/`.
 
-GitHub Pages only serves static files; it does not run the Vite API proxy. To enable market data, configure a repository Actions variable named `VITE_API_BASE_URL` with the origin of a server-side `/api` proxy that permits requests from the Pages domain. Without that proxy, the site UI deploys but live market data remains unavailable.
+GitHub Pages only serves static files; it does not run the Vite API proxy. The Pages workflow downloads the public market data before building, so no browser API proxy or repository variable is needed.
 
-Create a production build with `npm run build`, then preview it with `npm run preview`.
+Create a production Pages build with `npm run build:pages`, then preview it with `npm run preview`. `npm run build` creates the app bundle without fetching the Pages data snapshots.
