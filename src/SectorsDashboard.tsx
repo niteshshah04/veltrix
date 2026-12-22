@@ -335,10 +335,25 @@ function sectorNamesFromHistory(history: SectorShareDay[]) {
   })
 }
 
+function heatStrength(value: number) {
+  return Math.min(0.96, 0.58 + Math.abs(value) * 0.16)
+}
+
 function heatColor(value: number | undefined) {
   if (value == null || value === 0) return '#f5f8f6'
-  const strength = Math.min(0.72, 0.18 + Math.abs(value) * 0.09)
+  const strength = heatStrength(value)
   return value > 0 ? `rgba(8, 126, 98, ${strength})` : `rgba(190, 58, 76, ${strength})`
+}
+
+function heatTextColor(value: number | undefined) {
+  if (value == null || value === 0) return '#17221e'
+  const strength = heatStrength(value)
+  const base = value > 0 ? [8, 126, 98] : [190, 58, 76]
+  const luminance = base.map(channel => {
+    const blended = (channel * strength + 255 * (1 - strength)) / 255
+    return blended <= 0.04045 ? blended / 12.92 : ((blended + 0.055) / 1.055) ** 2.4
+  }).reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index], 0)
+  return luminance < 0.179 ? '#ffffff' : '#17221e'
 }
 
 function TurnoverHeatmap({ history, mode, scannerRows }: { history: SectorShareDay[]; mode: 'ad' | 'turnover'; scannerRows: ScannerRow[] }) {
@@ -359,7 +374,7 @@ function TurnoverHeatmap({ history, mode, scannerRows }: { history: SectorShareD
           const point = day.sectors[name]
           const value = point?.shareChangePts1d
           const display = mode === 'ad' ? value : point?.shareTodayPct
-          return <td key={day.date} className="heat-cell" style={{ backgroundColor: heatColor(value) }} title={`${name}, ${day.date}: turnover share ${point?.shareTodayPct.toFixed(2) ?? '—'}%, change ${value == null ? '—' : `${value > 0 ? '+' : ''}${value.toFixed(2)} pts`}`}>
+          return <td key={day.date} className="heat-cell" style={{ backgroundColor: heatColor(value), color: heatTextColor(value) }} title={`${name}, ${day.date}: turnover share ${point?.shareTodayPct.toFixed(2) ?? '—'}%, change ${value == null ? '—' : `${value > 0 ? '+' : ''}${value.toFixed(2)} pts`}`}>
             {display == null ? '—' : mode === 'ad' ? `${display > 0 ? '+' : ''}${display.toFixed(1)}` : `${display.toFixed(1)}%`}
           </td>
         })}</tr>
