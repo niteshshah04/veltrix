@@ -1,10 +1,11 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Box, Button, IconButton, Menu, MenuItem, Paper, Stack, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material'
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded'
-import { loadSectorData, type ScannerRow, type SectorData, type SectorIndexRow, type SectorShareDay } from './api'
+import { loadSectorData, type MarketCode, type ScannerRow, type SectorData, type SectorIndexRow, type SectorShareDay } from './api'
 
-const sectorViews = ['Nifty Indices', 'Sector Ranking', 'Turnover A/D', 'Sector Turnover', 'Mutual Fund Flows', 'Relative Strength'] as const
+const sectorViews = ['Market Indices', 'Sector Ranking', 'Turnover A/D', 'Sector Turnover', 'Mutual Fund Flows', 'Relative Strength'] as const
 type SectorView = typeof sectorViews[number]
+const usSectorViews: SectorView[] = ['Market Indices', 'Sector Ranking', 'Turnover A/D', 'Sector Turnover', 'Relative Strength']
 type Period = 'D' | 'W' | 'Both'
 type IndexSortKey = 'name' | 'price' | 'change' | 'high' | 'rsi' | 'distance' | 'cross' | 'dailyPivot' | 'weeklyPivot' | 'rank'
 type ChangeFilter = 'all' | 'positive' | 'negative' | 'strong-up' | 'strong-down'
@@ -19,8 +20,12 @@ function formatNumber(value: number | null | undefined, digits = 1) {
   return value == null ? '—' : value.toLocaleString('en-IN', { minimumFractionDigits: digits, maximumFractionDigits: digits })
 }
 
-function formatPrice(value: number | null | undefined) {
-  return value == null ? '—' : `₹${value.toLocaleString('en-IN', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}`
+function formatPrice(value: number | null | undefined, market: MarketCode) {
+  if (value == null) return '—'
+  const locale = market === 'US' ? 'en-US' : 'en-IN'
+  const currency = market === 'US' ? '$' : '₹'
+  const digits = market === 'US' ? 2 : 1
+  return `${currency}${value.toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits })}`
 }
 
 function getEmaDistance(row: SectorIndexRow, period: number, weekly: boolean) {
@@ -63,11 +68,13 @@ function IndexTable({
   constituents,
   watchlist,
   watchlistError,
+  market,
 }: {
   rows: SectorIndexRow[]
   constituents: Record<string, string[]>
   watchlist: Set<string>
   watchlistError: string | null
+  market: MarketCode
 }) {
   const [period, setPeriod] = useState<Period>('D')
   const [mode, setMode] = useState<'table' | 'charts'>('table')
@@ -143,7 +150,7 @@ function IndexTable({
 
   return <Paper variant="outlined" className="sector-panel">
     <Box className="sector-panel-heading">
-      <Box><Typography className="sector-eyebrow">▤ &nbsp; INDICES</Typography><Typography variant="h5" className="sector-panel-title">Sectoral indices</Typography></Box>
+      <Box><Typography className="sector-eyebrow">▤ &nbsp; INDICES</Typography><Typography variant="h5" className="sector-panel-title">{market === 'US' ? 'Market indices' : 'Sectoral indices'}</Typography></Box>
       <ToggleButtonGroup exclusive size="small" value={mode} onChange={(_, value) => value && setMode(value)} className="sector-table-mode">
         <ToggleButton value="table">▦ &nbsp; Table</ToggleButton><ToggleButton value="charts">⊞ &nbsp; Charts</ToggleButton>
       </ToggleButtonGroup>
@@ -194,7 +201,7 @@ function IndexTable({
             <tr key={row.symbol} className={`${compareMode && selected.includes(row.symbol) ? 'index-selected' : ''} ${expanded === row.symbol ? 'index-expanded' : ''}`} onClick={() => compareMode ? toggleIndex(row.symbol) : setExpanded(current => current === row.symbol ? null : row.symbol)}>
               <td className="index-watch-col"><Tooltip title={watchlistError || (watchlist.has(row.symbol) ? 'In your index watchlist' : 'Not in your index watchlist')}><span className={watchlist.has(row.symbol) ? 'watch-on' : 'watch-off'}>{watchlist.has(row.symbol) ? '●' : '○'}</span></Tooltip></td>
               <td className="index-row-number">{index + 1}</td><td className="index-name-cell"><span className="index-symbol-glyph">▥</span><strong>{row.displayName || row.symbol}</strong></td>
-              <td>{formatPrice(row.exchangeClose ?? row.currentClose)}</td><td><span className={`index-change-pill ${changeClass(change)}`}>{formatPct(change)}</span>{period === 'Both' && <small className="index-secondary-value">W {formatPct(row.chg1w)}</small>}</td>
+              <td>{formatPrice(row.exchangeClose ?? row.currentClose, market)}</td><td><span className={`index-change-pill ${changeClass(change)}`}>{formatPct(change)}</span>{period === 'Both' && <small className="index-secondary-value">W {formatPct(row.chg1w)}</small>}</td>
               <td>{formatPct(row.w52HighDist)}</td><td>{formatNumber(rsi, 1)}</td>
               <td><Stack direction="row" spacing={0.4} className="index-ema-tags">{emaLabels.map((label, tagIndex) => <span key={label} className={`ema-tag ${above[tagIndex] ? '' : 'ema-tag--off'}`}>{label}</span>)}</Stack></td>
               <td>{formatPct(getEmaDistance(row, emaPeriod, period === 'W'), 1)}</td><td><span className={`index-cross ${row.emaCross === 'bull' ? 'bull' : ''}`}>{row.emaCrossCandles == null ? '—' : `${row.emaCrossCandles} days`}</span></td><td>{row.dailyZone ?? '—'}</td><td>{row.weeklyZone ?? '—'}</td>
@@ -386,15 +393,18 @@ function RelativeStrength({ rows }: { rows: SectorIndexRow[] }) {
   </Paper>
 }
 
-export default function SectorsDashboard({ scannerRows, scannerLoading }: { scannerRows: ScannerRow[]; scannerLoading: boolean }) {
-  const [activeView, setActiveView] = useState<SectorView>('Nifty Indices')
+export default function SectorsDashboard({ scannerRows, scannerLoading, market }: { scannerRows: ScannerRow[]; scannerLoading: boolean; market: MarketCode }) {
+  const [activeView, setActiveView] = useState<SectorView>('Market Indices')
   const [data, setData] = useState<SectorData | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
-    loadSectorData(controller.signal)
+    setLoading(true)
+    setLoadError(null)
+    setData(null)
+    loadSectorData(controller.signal, market)
       .then(result => {
         setData(result)
         const requiredErrors = [result.indices.error, result.constituents.error, result.cmf.error, result.shareHistory.error].filter(Boolean)
@@ -407,19 +417,24 @@ export default function SectorsDashboard({ scannerRows, scannerLoading }: { scan
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [])
+  }, [market])
+
+  useEffect(() => {
+    if (market === 'US' && activeView === 'Mutual Fund Flows') setActiveView('Sector Ranking')
+  }, [market, activeView])
 
   const indexRows = data?.indices.data ?? []
   const constituents = data?.constituents.data ?? {}
   const watchlist = getWatchlistSymbols(data?.watchlist.data)
   const history = data?.shareHistory.data ?? []
+  const views = market === 'US' ? usSectorViews : sectorViews
 
   return <Box className="sectors-dashboard">
-    <Paper variant="outlined" className="sector-subnav"><Stack direction="row" className="sector-subnav-list">{sectorViews.map(view => <Button key={view} variant={activeView === view ? 'contained' : 'outlined'} className={activeView === view ? 'sector-subtab active' : 'sector-subtab'} onClick={() => setActiveView(view)}>{view}</Button>)}</Stack></Paper>
+    <Paper variant="outlined" className="sector-subnav"><Stack direction="row" className="sector-subnav-list">{views.map(view => <Button key={view} variant={activeView === view ? 'contained' : 'outlined'} className={activeView === view ? 'sector-subtab active' : 'sector-subtab'} onClick={() => setActiveView(view)}>{view}</Button>)}</Stack></Paper>
     {loading && <SectorDataMessage message="Loading sector indices, money flow and turnover history…" />}
     {loadError && <SectorDataMessage message={loadError} />}
-    {activeView === 'Nifty Indices' && data?.indices.error && <SectorDataMessage message={`Sector indices unavailable: ${data.indices.error}`} />}
-    {activeView === 'Nifty Indices' && <IndexTable rows={indexRows} constituents={constituents} watchlist={watchlist} watchlistError={data?.watchlist.error ?? null} />}
+    {activeView === 'Market Indices' && data?.indices.error && <SectorDataMessage message={`Sector indices unavailable: ${data.indices.error}`} />}
+    {activeView === 'Market Indices' && <IndexTable rows={indexRows} constituents={constituents} watchlist={watchlist} watchlistError={data?.watchlist.error ?? null} market={market} />}
     {activeView === 'Sector Ranking' && (data ? <SectorRanking data={data} scannerRows={scannerRows} /> : <SectorDataMessage message={scannerLoading ? 'Loading stock data…' : 'Sector ranking is not available.'} />)}
     {activeView === 'Turnover A/D' && data?.shareHistory.error && <SectorDataMessage message={`Sector turnover history unavailable: ${data.shareHistory.error}`} />}
     {activeView === 'Turnover A/D' && <TurnoverHeatmap history={history} mode="ad" scannerRows={scannerRows} />}

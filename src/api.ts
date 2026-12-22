@@ -89,7 +89,7 @@ export type SectorIndexRow = {
   symbol: string
   displayName: string
   currentClose: number | null
-  exchangeClose: number | null
+  exchangeClose?: number | null
   chg1d: number | null
   chg1w: number | null
   w52HighDist: number | null
@@ -162,6 +162,8 @@ const staticApiFiles: Record<string, string> = {
   '/api/us/universe': 'us-universe.json',
   '/api/us/market/trading-dates': 'us-trading-dates.json',
   '/api/us/availability': 'us-availability.json',
+  '/api/us/sector-cmf': 'us-sector-cmf.json',
+  '/api/us/sector-share/history?limit=15': 'us-sector-share-history.json',
 }
 
 function withApiBase(path: string) {
@@ -233,12 +235,15 @@ async function getWatchlistResult(signal: AbortSignal): Promise<ApiResult<unknow
   }
 }
 
-export async function loadSectorData(signal: AbortSignal): Promise<SectorData> {
+export async function loadSectorData(signal: AbortSignal, market: MarketCode = 'IN'): Promise<SectorData> {
+  const apiPrefix = market === 'US' ? '/api/us' : '/api'
   const [indices, constituents, cmf, shareHistory, watchlist] = await Promise.all([
-    getApiResult<SectorIndexRow[]>('/api/sector-indices', signal),
-    getApiResult<Record<string, string[]>>('/api/sector-indices/constituents', signal),
-    getApiResult<SectorCmfSnapshot>('/api/sector-cmf', signal),
-    getApiResult<SectorShareDay[]>('/api/sector-share/history?limit=15', signal),
+    getApiResult<SectorIndexRow[]>(`${apiPrefix}/sector-indices`, signal),
+    market === 'US'
+      ? Promise.resolve<ApiResult<Record<string, string[]>>>({ data: {}, error: null })
+      : getApiResult<Record<string, string[]>>('/api/sector-indices/constituents', signal),
+    getApiResult<SectorCmfSnapshot>(`${apiPrefix}/sector-cmf`, signal),
+    getApiResult<SectorShareDay[]>(`${apiPrefix}/sector-share/history?limit=15`, signal),
     getWatchlistResult(signal),
   ])
   return { indices, constituents, cmf, shareHistory, watchlist }

@@ -302,7 +302,6 @@ function App() {
                 setStockColumnFilters({})
                 setDisplayLimit(100)
                 setQuery('')
-                setActiveTab(0)
               }} size="small" className="market-toggle"><ToggleButton value="IN">IN</ToggleButton><ToggleButton value="US">US</ToggleButton></ToggleButtonGroup>
               <Tooltip title="Favorites"><IconButton><FavoriteBorderRoundedIcon color="error" /></IconButton></Tooltip><Tooltip title="Messages"><IconButton><ChatBubbleOutlineRoundedIcon /></IconButton></Tooltip><Tooltip title="Help"><IconButton><HelpOutlineRoundedIcon /></IconButton></Tooltip><Tooltip title="Theme"><IconButton><DarkModeOutlinedIcon /></IconButton></Tooltip><Avatar className="profile">S</Avatar>
             </Stack>
@@ -338,7 +337,7 @@ function App() {
             </>}
           </Paper>
 
-          {activeTab === 1 ? <SectorsDashboard scannerRows={marketData?.snapshot.results ?? []} scannerLoading={loading} /> : <>
+          {activeTab === 1 ? <SectorsDashboard scannerRows={marketData?.snapshot.results ?? []} scannerLoading={loading} market={market} /> : <>
           <Paper variant="outlined" className="results-card">
             <Box className="recommend-bar"><Typography className="recommend-label">RECOMMENDED FILTERS:</Typography><Stack direction="row" className="recommend-list">{recommendations.map((label) => {
               const isSegment = label === 'Segment'

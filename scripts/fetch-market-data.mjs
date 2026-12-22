@@ -16,6 +16,8 @@ const endpoints = {
   'us-sector-indices.json': '/api/us/sector-indices',
   'us-breadth-history.json': '/api/us/breadth/history?limit=365',
   'us-universe.json': '/api/us/universe',
+  'us-sector-cmf.json': '/api/us/sector-cmf',
+  'us-sector-share-history.json': '/api/us/sector-share/history?limit=15',
   'us-trading-dates.json': '/api/us/market/trading-dates',
   'us-availability.json': '/api/us/availability',
 }
