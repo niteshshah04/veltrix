@@ -16,6 +16,8 @@ const endpoints = {
   'us-sector-indices.json': '/api/us/sector-indices',
   'us-breadth-history.json': '/api/us/breadth/history?limit=365',
   'us-universe.json': '/api/us/universe',
+  'us-trading-dates.json': '/api/us/market/trading-dates',
+  'us-availability.json': '/api/us/availability',
 }
 
 await mkdir(outputDirectory, { recursive: true })

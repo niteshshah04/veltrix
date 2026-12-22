@@ -16,7 +16,7 @@ The dev server proxies these read-only requests to Screening Mantis:
 - `/api/breadth/history?limit=365` for market breadth cards
 - `/api/universe` for universe symbols and fallback company names
 
-Switching the market selector to US loads `/api/us/scanner/snapshot`, `/api/us/sector-indices`, `/api/us/breadth/history?limit=365`, and `/api/us/universe`. On GitHub Pages, the deployment workflow downloads both market snapshots and the browser selects the matching files locally.
+Switching the market selector to US loads `/api/us/scanner/snapshot`, `/api/us/sector-indices`, `/api/us/breadth/history?limit=365`, `/api/us/universe`, `/api/us/market/trading-dates`, and `/api/us/availability`. The trading calendar supplies the displayed US session date, and availability flags when the feed is disabled. On GitHub Pages, the deployment workflow downloads both market snapshots and the browser selects the matching files locally. `/api/user/entitlement` is session-specific and is not used by this public market-data view.
 
 `public/nseCompanyNames.json` supplements the API’s abbreviated names with full company names from the [NSE equity list](https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv). API names remain as a fallback for symbols absent from that list.
 

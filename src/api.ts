@@ -60,6 +60,7 @@ export type MarketUniverse = {
 }
 
 export type MarketCode = 'IN' | 'US'
+export type MarketAvailability = { enabled: boolean; admin: boolean }
 
 export type MarketIndex = {
   symbol: string
@@ -159,6 +160,8 @@ const staticApiFiles: Record<string, string> = {
   '/api/us/sector-indices': 'us-sector-indices.json',
   '/api/us/breadth/history?limit=365': 'us-breadth-history.json',
   '/api/us/universe': 'us-universe.json',
+  '/api/us/market/trading-dates': 'us-trading-dates.json',
+  '/api/us/availability': 'us-availability.json',
 }
 
 function withApiBase(path: string) {
@@ -181,7 +184,7 @@ async function getJson<T>(path: string, signal: AbortSignal): Promise<T> {
 
 export async function loadMarketData(signal: AbortSignal, market: MarketCode = 'IN') {
   const marketApiPrefix = market === 'US' ? '/api/us' : '/api'
-  const [scanner, indexes, breadth, universe, nseCompanyNames] = await Promise.all([
+  const [scanner, indexes, breadth, universe, nseCompanyNames, tradingDates, availability] = await Promise.all([
     getJson<SnapshotResponse>(`${marketApiPrefix}/scanner/snapshot`, signal),
     getJson<MarketIndex[]>(`${marketApiPrefix}/sector-indices`, signal),
     getJson<BreadthSnapshot[]>(`${marketApiPrefix}/breadth/history?limit=365`, signal),
@@ -189,6 +192,8 @@ export async function loadMarketData(signal: AbortSignal, market: MarketCode = '
     market === 'IN'
       ? getJson<Record<string, string>>(`${import.meta.env.BASE_URL}nseCompanyNames.json`, signal)
       : Promise.resolve({} as Record<string, string>),
+    market === 'US' ? getJson<string[]>('/api/us/market/trading-dates', signal) : Promise.resolve([] as string[]),
+    market === 'US' ? getJson<MarketAvailability>('/api/us/availability', signal) : Promise.resolve(null),
   ])
 
   const segmentSymbols: Record<string, boolean> = market === 'US' ? universe.etfSymbols ?? {} : universe.fnoSymbols ?? {}
@@ -199,6 +204,8 @@ export async function loadMarketData(signal: AbortSignal, market: MarketCode = '
     companyNames: { ...universe.companyNames, ...nseCompanyNames },
     ipoSymbols: universe.ipoSymbols,
     segmentSymbols,
+    tradingDates,
+    availability,
   }
 }
 
