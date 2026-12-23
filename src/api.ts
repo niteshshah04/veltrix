@@ -62,6 +62,57 @@ export type MarketUniverse = {
 export type MarketCode = 'IN' | 'US'
 export type MarketAvailability = { enabled: boolean; admin: boolean }
 
+export type StockChartCandle = {
+  date: string
+  open: number
+  high: number
+  low: number
+  close: number
+  volume: number
+}
+
+export type StockChartSeries = {
+  candles: StockChartCandle[]
+  ema10?: (number | null)[]
+  ema20?: (number | null)[]
+  ema50?: (number | null)[]
+  ema200?: (number | null)[]
+  rsi?: (number | null)[]
+  rsiAverage?: (number | null)[]
+  volumeAverage?: (number | null)[]
+}
+
+export type StockChartResponse = StockChartSeries & {
+  symbol: string
+  weekly: StockChartSeries
+}
+
+export type ChartPivotStep = {
+  pp?: number | null
+  r1?: number | null
+  r2?: number | null
+  r3?: number | null
+  s1?: number | null
+  s2?: number | null
+  s3?: number | null
+  [key: string]: number | null | undefined
+}
+
+export type StockChartAccess = {
+  dailyPivotSteps?: (ChartPivotStep | null)[]
+  weeklyPivotSteps?: (ChartPivotStep | null)[]
+  darvasBoxTop?: (number | null)[]
+  darvasBoxBottom?: (number | null)[]
+  weeklyDarvasBoxTop?: (number | null)[]
+  weeklyDarvasBoxBottom?: (number | null)[]
+  fractalHighLevel?: (number | null)[]
+  fractalLowLevel?: (number | null)[]
+  fractalBreakoutDirection?: (('up' | 'down' | null) | null)[]
+  weeklyFractalHighLevel?: (number | null)[]
+  weeklyFractalLowLevel?: (number | null)[]
+  weeklyFractalBreakoutDirection?: (('up' | 'down' | null) | null)[]
+}
+
 export type MarketIndex = {
   symbol: string
   displayName: string
@@ -209,6 +260,14 @@ export async function loadMarketData(signal: AbortSignal, market: MarketCode = '
     tradingDates,
     availability,
   }
+}
+
+export function loadStockChart(symbol: string, signal: AbortSignal) {
+  return getJson<StockChartResponse>(`/api/stocks/${encodeURIComponent(symbol)}/chart`, signal)
+}
+
+export function loadStockChartAccess(symbol: string, signal: AbortSignal) {
+  return getJson<StockChartAccess>(`/api/stocks/${encodeURIComponent(symbol)}/chart-access`, signal)
 }
 
 async function getApiResult<T>(path: string, signal: AbortSignal): Promise<ApiResult<T>> {

@@ -25,6 +25,7 @@ import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded'
 import FullscreenRoundedIcon from '@mui/icons-material/FullscreenRounded'
 import BarChartRoundedIcon from '@mui/icons-material/BarChartRounded'
 import SectorsDashboard from './SectorsDashboard'
+import StockChartModal from './StockChartModal'
 import './style.css'
 
 const theme = createTheme({
@@ -94,6 +95,7 @@ function App() {
   const [activeTab, setActiveTab] = useState(0)
   const [marketHealth, setMarketHealth] = useState(true)
   const [copied, setCopied] = useState(false)
+  const [chartSymbol, setChartSymbol] = useState<string | null>(null)
   const tableScrollRef = useRef<HTMLDivElement | null>(null)
   const getRowPrice = (row: ScannerRow) => market === 'US' ? row.currentClose ?? row.exchangeClose : row.exchangeClose ?? row.currentClose
   useEffect(() => {
@@ -239,6 +241,8 @@ function App() {
     })
   }), [sortedStocks, marketData, query, marketCapFilter, sectorFilter, segmentFilter, selected, stockColumnFilters, darvasPivotHistoryAvailable, darvasLookback])
   const tableRows = visibleRows.slice(0, displayLimit)
+  const chartIndex = chartSymbol ? tableRows.findIndex(row => row.symbol === chartSymbol) : -1
+  const chartStock = chartIndex >= 0 ? tableRows[chartIndex] : null
   const breadth = marketData?.breadth[marketData.breadth.length - 1]
   const previousBreadth = marketData && marketData.breadth.length > 1 ? marketData.breadth[marketData.breadth.length - 2] : undefined
   const latestTradingDate = marketData?.tradingDates[marketData.tradingDates.length - 1]
@@ -382,7 +386,7 @@ function App() {
                     const rankHistory = [row.rsRankT30, row.rsRankT15, row.rsRankT5, row.rsRankT0]
                     return <tr key={row.symbol}>
                       <td className="muted-cell">{i + 1}</td><td className="right">{market === 'US' ? row.marketCapUsd == null ? '—' : (row.marketCapUsd / 1_000_000_000).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : row.marketCapCr == null ? '—' : Math.round(row.marketCapCr).toLocaleString('en-IN')}</td>
-                      <td className="ticker"><Tooltip title={`${marketData?.companyNames[row.symbol] || row.symbol} - ${row.sector}`} placement="top" arrow><span className="ticker-label"><BarChartRoundedIcon /><span className="ticker-copy"><strong>{row.symbol}</strong><small>{marketData?.companyNames[row.symbol] || row.symbol}</small></span></span></Tooltip><VisibilityOutlinedIcon className="row-eye" /></td><td className="sector-cell">{row.sector}</td>
+                      <td className="ticker"><Tooltip title={`${marketData?.companyNames[row.symbol] || row.symbol} - ${row.sector}`} placement="top" arrow><button type="button" className="ticker-label ticker-chart-trigger" onClick={() => setChartSymbol(row.symbol)} aria-label={`Open ${row.symbol} chart`}><BarChartRoundedIcon /><span className="ticker-copy"><strong>{row.symbol}</strong><small>{marketData?.companyNames[row.symbol] || row.symbol}</small></span></button></Tooltip><VisibilityOutlinedIcon className="row-eye" /></td><td className="sector-cell">{row.sector}</td>
                       <td className="right">{getRowPrice(row) == null ? '—' : getRowPrice(row)!.toLocaleString(market === 'US' ? 'en-US' : 'en-IN', { minimumFractionDigits: market === 'US' ? 2 : 1, maximumFractionDigits: market === 'US' ? 2 : 1 })}</td><td><span className={`metric-pill ${(row.chg1d ?? 0) <= 2 ? 'outlined' : ''}`}>{row.chg1d == null ? '—' : `${row.chg1d > 0 ? '+' : ''}${row.chg1d.toFixed(1)}%`}</span></td>
                       <td>{row.rsi == null ? '—' : row.rsi.toFixed(0)} <i className={row.rsi != null && row.rsi < 50 ? 'dot red' : 'dot'} /></td><td>{row.volRatio1d9d == null ? '—' : `${row.volRatio1d9d.toFixed(1)}x`}</td><td><span className="metric-pill outlined">{row.gapPct == null ? '—' : `${row.gapPct > 0 ? '+' : ''}${row.gapPct.toFixed(1)}%`}</span></td><td>{row.w52HighDist == null ? '—' : `${row.w52HighDist.toFixed(1)}%`}</td>
                       <td><Stack direction="row" spacing={0.5}>{([[10, row.aboveEma10], [20, row.aboveEma20], [50, row.aboveEma50], [200, row.aboveEma200]] as const).map(([period, above]) => <span key={period} className={`ema-tag ${above ? '' : 'ema-tag--off'}`}>{period}</span>)}</Stack></td><td>{row.emaDistPct == null ? '—' : `${row.emaDistPct.toFixed(1)}%`}</td><td><span className={`ema-cross ${row.emaCross === 'bull' ? 'ema-cross--bull' : ''}`}>{row.emaCrossCandles == null ? '—' : `${row.emaCrossCandles} days`}</span></td>
@@ -412,6 +416,7 @@ function App() {
             <Box className="table-footer"><Typography>Showing {Math.min(displayLimit, visibleRows.length).toLocaleString('en-IN')} of {(marketData?.snapshot.total ?? 0).toLocaleString('en-IN')}</Typography><Box className="table-pagination-actions">{displayLimit < visibleRows.length && <Button size="small" onClick={() => setDisplayLimit(limit => Math.min(limit + 100, visibleRows.length))}>Show more stocks</Button>}{displayLimit > 100 && <Button size="small" onClick={() => setDisplayLimit(100)}>Show less</Button>}</Box><Typography>Data is for informational purposes only, not investment advice.</Typography></Box>
           </Paper>
           </>}
+          {chartStock && <StockChartModal stock={chartStock} companyName={marketData?.companyNames[chartStock.symbol] || chartStock.symbol} market={market} previousSymbol={chartIndex > 0 ? tableRows[chartIndex - 1]?.symbol : undefined} nextSymbol={chartIndex < tableRows.length - 1 ? tableRows[chartIndex + 1]?.symbol : undefined} onNavigate={setChartSymbol} onClose={() => setChartSymbol(null)} />}
         </Box>
       </Box>
     </ThemeProvider>
