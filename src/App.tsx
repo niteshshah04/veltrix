@@ -306,7 +306,9 @@ function App() {
             {indexCards.map(([symbol, name]) => {
               const item = indexLookup.get(symbol)
               const indexClose = item?.exchangeClose ?? item?.currentClose
-              return <Box className="index-item" key={symbol}><Typography>{name}</Typography><strong>{indexClose == null ? '—' : indexClose.toLocaleString(market === 'US' ? 'en-US' : 'en-IN', { maximumFractionDigits: 2 })}</strong><b>{item?.chg1d == null ? '—' : `${item.chg1d > 0 ? '+' : ''}${item.chg1d.toFixed(2)}%`}</b></Box>
+              const indexChange = item?.chg1d
+              const changeTone = indexChange == null || indexChange === 0 ? 'neutral' : indexChange > 0 ? 'positive' : 'negative'
+              return <Box className="index-item" key={symbol}><Typography>{name}</Typography><strong>{indexClose == null ? '—' : indexClose.toLocaleString(market === 'US' ? 'en-US' : 'en-IN', { maximumFractionDigits: 2 })}</strong><b className={`index-change-${changeTone}`}>{indexChange == null ? '—' : `${indexChange > 0 ? '+' : ''}${indexChange.toFixed(2)}%`}</b></Box>
             })}
           </Paper>
           <Paper variant="outlined" className="health-grid">
