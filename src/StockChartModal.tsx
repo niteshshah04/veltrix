@@ -384,15 +384,15 @@ function StockChartModal({ stock, companyName, market, previousSymbol, nextSymbo
     setAccess(null)
     setLoading(true)
     setChartError(null)
-    loadStockChart(stock.symbol, controller.signal)
+    loadStockChart(stock.symbol, controller.signal, market)
       .then(result => setChart(result))
       .catch(error => { if (!controller.signal.aborted) setChartError(error instanceof Error ? error.message : 'Unable to load chart data') })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
-    loadStockChartAccess(stock.symbol, controller.signal)
+    loadStockChartAccess(stock.symbol, controller.signal, market)
       .then(result => setAccess(result))
       .catch(() => undefined)
     return () => controller.abort()
-  }, [stock.symbol])
+  }, [market, stock.symbol])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

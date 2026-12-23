@@ -222,11 +222,19 @@ function withApiBase(path: string) {
   if (!path.startsWith('/api/')) return path
   if (apiBaseUrl) return `${apiBaseUrl}${path}`
   if (import.meta.env.PROD) {
-    const stockChartMatch = /^\/api\/stocks\/([^/]+)\/chart$/.exec(path)
+    const stockChartMatch = /^\/api\/(us\/)?stocks\/([^/]+)\/chart$/.exec(path)
     if (stockChartMatch) {
-      const symbol = decodeURIComponent(stockChartMatch[1])
+      const isUs = Boolean(stockChartMatch[1])
+      const symbol = decodeURIComponent(stockChartMatch[2])
       const fileKey = encodeURIComponent(symbol).replace(/%/g, '_')
-      return `${import.meta.env.BASE_URL}data/charts/${fileKey}.json?refresh=${Date.now()}`
+      const dataPath = isUs ? `us-charts/${fileKey}.json` : `charts/${fileKey}.json`
+      return `${import.meta.env.BASE_URL}data/${dataPath}?refresh=${Date.now()}`
+    }
+    const usChartAccessMatch = /^\/api\/us\/stocks\/([^/]+)\/chart-access$/.exec(path)
+    if (usChartAccessMatch) {
+      const symbol = decodeURIComponent(usChartAccessMatch[1])
+      const fileKey = encodeURIComponent(symbol).replace(/%/g, '_')
+      return `${import.meta.env.BASE_URL}data/us-chart-access/${fileKey}.json?refresh=${Date.now()}`
     }
     const file = staticApiFiles[path]
     if (!file) throw new Error(`No static market-data file is configured for ${path}`)
@@ -268,12 +276,14 @@ export async function loadMarketData(signal: AbortSignal, market: MarketCode = '
   }
 }
 
-export function loadStockChart(symbol: string, signal: AbortSignal) {
-  return getJson<StockChartResponse>(`/api/stocks/${encodeURIComponent(symbol)}/chart`, signal)
+export function loadStockChart(symbol: string, signal: AbortSignal, market: MarketCode = 'IN') {
+  const marketPrefix = market === 'US' ? '/api/us' : '/api'
+  return getJson<StockChartResponse>(`${marketPrefix}/stocks/${encodeURIComponent(symbol)}/chart`, signal)
 }
 
-export function loadStockChartAccess(symbol: string, signal: AbortSignal) {
-  return getJson<StockChartAccess>(`/api/stocks/${encodeURIComponent(symbol)}/chart-access`, signal)
+export function loadStockChartAccess(symbol: string, signal: AbortSignal, market: MarketCode = 'IN') {
+  const marketPrefix = market === 'US' ? '/api/us' : '/api'
+  return getJson<StockChartAccess>(`${marketPrefix}/stocks/${encodeURIComponent(symbol)}/chart-access`, signal)
 }
 
 async function getApiResult<T>(path: string, signal: AbortSignal): Promise<ApiResult<T>> {

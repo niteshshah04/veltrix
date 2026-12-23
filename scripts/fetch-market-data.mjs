@@ -23,7 +23,7 @@ const endpoints = {
 }
 
 await mkdir(outputDirectory, { recursive: true })
-const chartSymbols = new Set()
+const chartSymbolsByMarket = { IN: new Set(), US: new Set() }
 
 for (const [fileName, endpoint] of Object.entries(endpoints)) {
   const response = await fetch(`${apiOrigin}${endpoint}`, {
@@ -43,37 +43,52 @@ for (const [fileName, endpoint] of Object.entries(endpoints)) {
   await writeFile(path.join(outputDirectory, fileName), `${JSON.stringify(data)}\n`)
   console.log(`Saved ${fileName}`)
   if (fileName === 'scanner-snapshot.json' || fileName === 'us-scanner-snapshot.json') {
+    const market = fileName.startsWith('us-') ? 'US' : 'IN'
     for (const row of data.snapshot?.results ?? []) {
-      if (typeof row.symbol === 'string' && row.symbol) chartSymbols.add(row.symbol)
+      if (typeof row.symbol === 'string' && row.symbol) chartSymbolsByMarket[market].add(row.symbol)
     }
   }
 }
 
 const chartDirectory = path.join(outputDirectory, 'charts')
+const usChartDirectory = path.join(outputDirectory, 'us-charts')
+const usChartAccessDirectory = path.join(outputDirectory, 'us-chart-access')
 await mkdir(chartDirectory, { recursive: true })
+await mkdir(usChartDirectory, { recursive: true })
+await mkdir(usChartAccessDirectory, { recursive: true })
 const configuredChartLimit = Number.parseInt(process.env.CHART_PREFETCH_LIMIT ?? '', 10)
-const allChartSymbols = [...chartSymbols]
-const symbols = Number.isFinite(configuredChartLimit) && configuredChartLimit > 0
-  ? allChartSymbols.slice(0, configuredChartLimit)
-  : allChartSymbols
+const allChartJobs = [
+  ...[...chartSymbolsByMarket.IN].map(symbol => ({ market: 'IN', symbol })),
+  ...[...chartSymbolsByMarket.US].map(symbol => ({ market: 'US', symbol })),
+]
+const chartJobs = Number.isFinite(configuredChartLimit) && configuredChartLimit > 0
+  ? allChartJobs.slice(0, configuredChartLimit)
+  : allChartJobs
 let nextChartStartAt = 0
 let chartCursor = 0
 let chartCompleted = 0
 const chartFailures = []
+let chartAccessCompleted = 0
+let chartAccessUnavailable = 0
 const pause = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds))
 const chartFileKey = symbol => encodeURIComponent(symbol).replace(/%/g, '_')
 
-async function fetchChart(symbol) {
-  for (let attempt = 0; attempt < 4; attempt += 1) {
-    const now = Date.now()
-    const scheduledAt = Math.max(now, nextChartStartAt)
-    nextChartStartAt = scheduledAt + 125
-    if (scheduledAt > now) await pause(scheduledAt - now)
+async function waitForChartSlot() {
+  const now = Date.now()
+  const scheduledAt = Math.max(now, nextChartStartAt)
+  nextChartStartAt = scheduledAt + 125
+  if (scheduledAt > now) await pause(scheduledAt - now)
+}
 
-    const response = await fetch(`${apiOrigin}/api/stocks/${encodeURIComponent(symbol)}/chart`, {
+async function fetchChart(market, symbol) {
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    await waitForChartSlot()
+
+    const endpoint = market === 'US' ? '/api/us/stocks' : '/api/stocks'
+    const response = await fetch(`${apiOrigin}${endpoint}/${encodeURIComponent(symbol)}/chart`, {
       headers: {
         Accept: 'application/json',
-        Referer: 'https://screeningmantis.com/',
+        Referer: market === 'US' ? 'https://screeningmantis.com/us' : 'https://screeningmantis.com/',
         'User-Agent': 'Mozilla/5.0 (compatible; VELTRIX-Pages/1.0)',
       },
       signal: AbortSignal.timeout(30_000),
@@ -89,42 +104,84 @@ async function fetchChart(symbol) {
     // in the scanner, so save an empty chart and let the UI show its empty state.
     if ([400, 404, 422].includes(response.status)) {
       const unavailable = { symbol, candles: [], weekly: { candles: [] } }
-      await writeFile(path.join(chartDirectory, `${chartFileKey(symbol)}.json`), `${JSON.stringify(unavailable)}\n`)
+      const directory = market === 'US' ? usChartDirectory : chartDirectory
+      await writeFile(path.join(directory, `${chartFileKey(symbol)}.json`), `${JSON.stringify(unavailable)}\n`)
       chartCompleted += 1
-      if (chartCompleted % 100 === 0 || chartCompleted === symbols.length) {
-        console.log(`Saved chart data for ${chartCompleted}/${symbols.length} stocks`)
+      if (chartCompleted % 100 === 0 || chartCompleted === chartJobs.length) {
+        console.log(`Saved chart data for ${chartCompleted}/${chartJobs.length} stocks`)
       }
       return
     }
     if (!response.ok) throw new Error(`Chart request for ${symbol} failed (${response.status})`)
 
     const data = await response.json()
-    await writeFile(path.join(chartDirectory, `${chartFileKey(symbol)}.json`), `${JSON.stringify(data)}\n`)
+    const directory = market === 'US' ? usChartDirectory : chartDirectory
+    await writeFile(path.join(directory, `${chartFileKey(symbol)}.json`), `${JSON.stringify(data)}\n`)
     chartCompleted += 1
-    if (chartCompleted % 100 === 0 || chartCompleted === symbols.length) {
-      console.log(`Saved chart data for ${chartCompleted}/${symbols.length} stocks`)
+    if (chartCompleted % 100 === 0 || chartCompleted === chartJobs.length) {
+      console.log(`Saved chart data for ${chartCompleted}/${chartJobs.length} stocks`)
     }
     return
   }
   throw new Error(`Chart request for ${symbol} exhausted its retries`)
 }
 
+async function fetchUsChartAccess(symbol) {
+  const filePath = path.join(usChartAccessDirectory, `${chartFileKey(symbol)}.json`)
+  const endpoint = `${apiOrigin}/api/us/stocks/${encodeURIComponent(symbol)}/chart-access`
+  let data = {}
+
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await waitForChartSlot()
+    try {
+      const response = await fetch(endpoint, {
+        headers: {
+          Accept: 'application/json',
+          Referer: 'https://screeningmantis.com/us',
+          'User-Agent': 'Mozilla/5.0 (compatible; VELTRIX-Pages/1.0)',
+        },
+        signal: AbortSignal.timeout(30_000),
+      })
+      if (response.status === 429 && attempt < 2) {
+        const retryAfter = Number.parseInt(response.headers.get('retry-after') ?? '60', 10)
+        await pause(Math.max(1, retryAfter) * 1000)
+        continue
+      }
+      if (response.ok) {
+        const payload = await response.json()
+        if (payload && typeof payload === 'object' && !Array.isArray(payload) && !('error' in payload)) data = payload
+      }
+      break
+    } catch {
+      if (attempt === 2) break
+    }
+  }
+
+  if (Object.keys(data).length === 0) chartAccessUnavailable += 1
+  await writeFile(filePath, `${JSON.stringify(data)}\n`)
+  chartAccessCompleted += 1
+}
+
 async function chartWorker() {
-  while (chartCursor < symbols.length) {
-    const symbol = symbols[chartCursor]
+  while (chartCursor < chartJobs.length) {
+    const job = chartJobs[chartCursor]
     chartCursor += 1
     try {
-      await fetchChart(symbol)
+      await fetchChart(job.market, job.symbol)
+      if (job.market === 'US') await fetchUsChartAccess(job.symbol)
     } catch (error) {
-      chartFailures.push(error instanceof Error ? error.message : `Chart request for ${symbol} failed`)
+      chartFailures.push(error instanceof Error ? `${job.market} ${job.symbol}: ${error.message}` : `Chart request for ${job.market} ${job.symbol} failed`)
     }
   }
 }
 
-console.log(`Fetching chart history for ${symbols.length} stocks`)
-await Promise.all(Array.from({ length: Math.min(8, symbols.length) }, () => chartWorker()))
+console.log(`Fetching chart history for ${chartJobs.length} stocks (${chartSymbolsByMarket.IN.size} IN, ${chartSymbolsByMarket.US.size} US)`)
+await Promise.all(Array.from({ length: Math.min(8, chartJobs.length) }, () => chartWorker()))
 if (chartFailures.length > 0) {
   throw new Error(`${chartFailures.length} chart history requests failed. First failure: ${chartFailures[0]}`)
+}
+if (chartAccessCompleted > 0) {
+  console.log(`Saved US chart-access data for ${chartAccessCompleted} stocks (${chartAccessUnavailable} unavailable; chart overlays will use calculated values for those)`)
 }
 
 // GitHub Pages has no signed-in user session. Keep the index watchlist empty
