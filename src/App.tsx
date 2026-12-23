@@ -33,7 +33,7 @@ const theme = createTheme({
   shape: { borderRadius: 9 },
 })
 
-const recommendations = ['EMAs Aligned', 'EMAs Converge', 'RSI > MA', 'RS Leaders', 'Breakout stocks', 'Crossed Pivot', 'IPO stocks', 'Segment', 'Fractal Breakout', '♠ 3 Patti', 'Darvas Filter']
+const recommendations = ['EMAs Aligned', 'EMAs Converge', 'RSI > MA', 'RS Leaders', 'Breakout stocks', 'Crossed Pivot', 'IPO stocks', 'Segment', 'Fractal Breakout', '♠ 3 Patti', 'Veltrix Filter']
 
 type StockSortKey = 'marketCapCr' | 'symbol' | 'sector' | 'price' | 'chg1d' | 'rsi' | 'volRatio1d9d' | 'gapPct' | 'w52HighDist' | 'emas' | 'emaDistPct' | 'emaCrossCandles' | 'dailyZone' | 'weeklyZone' | 'breakoutGain' | 'stage2Score' | 'rsSwing' | 'rsRankT0'
 type StockFilterKey = 'ticker' | 'marketCap' | 'sector' | 'price' | 'change' | 'rsi' | 'volume' | 'gap' | 'high' | 'emas' | 'distance' | 'cross' | 'dailyPivot' | 'weeklyPivot' | 'breakout' | 'stage2' | 'rs' | 'rsRank'
@@ -141,7 +141,7 @@ function App() {
       ...(!has(row => row.rsRankT30 != null || row.rsRankT15 != null || row.rsRankT5 != null || row.rsRankT0 != null) ? ['RS rank history'] : []),
     ]
   }, [marketData])
-  const supportedRecommendations = new Set(['EMAs Aligned', 'EMAs Converge', 'RSI > MA', 'Breakout stocks', 'IPO stocks', 'Segment', 'Darvas Filter'])
+  const supportedRecommendations = new Set(['EMAs Aligned', 'EMAs Converge', 'RSI > MA', 'Breakout stocks', 'IPO stocks', 'Segment', 'Veltrix Filter'])
   const visibleRows = useMemo(() => sortedStocks.filter(row => {
     const companyName = marketData?.companyNames[row.symbol] ?? ''
     const searchTerm = query.trim().toLowerCase()
@@ -220,7 +220,7 @@ function App() {
       if (filter === 'RSI > MA') return row.rsiAboveMa
       if (filter === 'Breakout stocks') return row.pass
       if (filter === 'IPO stocks') return !!marketData?.ipoSymbols[row.symbol]
-      if (filter === 'Darvas Filter') {
+      if (filter === 'Veltrix Filter') {
         const close = row.currentClose
         const dailyEmas = [row.ema10, row.ema20, row.ema50, row.ema200].filter((ema): ema is number => ema != null && Number.isFinite(ema))
         if (close == null || dailyEmas.length === 0 || dailyEmas.some(ema => close < ema) || (row.w52HighDist ?? -100) < -20) return false
@@ -342,14 +342,14 @@ function App() {
             <Box className="recommend-bar"><Typography className="recommend-label">RECOMMENDED FILTERS:</Typography><Stack direction="row" className="recommend-list">{recommendations.map((label) => {
               const isSegment = label === 'Segment'
               const isChosen = isSegment ? segmentFilter !== 'all' : selected.includes(label)
-              const tooltip = label === 'Darvas Filter'
+              const tooltip = label === 'Veltrix Filter'
                 ? darvasPivotHistoryAvailable
                   ? 'Above available daily EMAs, within 20% of the 52-week high, with a recent R1 cross and a contracting daily pivot range.'
                   : 'Above available daily EMAs and within 20% of the 52-week high. The public feed does not include daily pivot-cross history, so the R1 contraction check is unavailable.'
                 : supportedRecommendations.has(label) ? '' : 'This filter needs fields that are not included in the public market snapshot'
               const segmentLabel = segmentFilter === 'all' ? label : segmentFilter === 'fno' ? market === 'US' ? 'ETF stocks' : 'F&O stocks' : market === 'US' ? 'Non-ETF' : 'Non F&O'
-              const chip = <Chip label={isSegment ? <span className="segment-chip-label">{segmentLabel}<KeyboardArrowDownRoundedIcon /></span> : label} disabled={!supportedRecommendations.has(label)} onClick={event => { if (isSegment) setSegmentMenuAnchor(event.currentTarget); else { setDisplayLimit(100); if (label === 'Darvas Filter') setSelected(current => current.includes(label) ? current.filter(item => item !== label) : [label]); else toggleRecommendation(label) } }} variant={isChosen ? 'filled' : 'outlined'} className={`recommend-chip ${isChosen ? 'chosen' : ''}`} />
-              return <Tooltip key={label} title={tooltip}><span className="recommend-chip-wrap">{chip}{label === 'Darvas Filter' && <IconButton size="small" className={`darvas-chip-settings ${isChosen ? 'chosen' : ''}`} aria-label="Configure Darvas Filter lookback" onClick={event => setDarvasLookbackAnchor(event.currentTarget)}><TuneRoundedIcon /></IconButton>}</span></Tooltip>
+              const chip = <Chip label={isSegment ? <span className="segment-chip-label">{segmentLabel}<KeyboardArrowDownRoundedIcon /></span> : label} disabled={!supportedRecommendations.has(label)} onClick={event => { if (isSegment) setSegmentMenuAnchor(event.currentTarget); else { setDisplayLimit(100); if (label === 'Veltrix Filter') setSelected(current => current.includes(label) ? current.filter(item => item !== label) : [label]); else toggleRecommendation(label) } }} variant={isChosen ? 'filled' : 'outlined'} className={`recommend-chip ${isChosen ? 'chosen' : ''}`} />
+              return <Tooltip key={label} title={tooltip}><span className="recommend-chip-wrap">{chip}{label === 'Veltrix Filter' && <IconButton size="small" className={`darvas-chip-settings ${isChosen ? 'chosen' : ''}`} aria-label="Configure Veltrix Filter lookback" onClick={event => setDarvasLookbackAnchor(event.currentTarget)}><TuneRoundedIcon /></IconButton>}</span></Tooltip>
             })}</Stack><Menu anchorEl={segmentMenuAnchor} open={Boolean(segmentMenuAnchor)} onClose={() => setSegmentMenuAnchor(null)}><MenuItem selected={segmentFilter === 'all'} onClick={() => { setSegmentFilter('all'); setSegmentMenuAnchor(null); setDisplayLimit(100) }}>All stocks</MenuItem><MenuItem selected={segmentFilter === 'fno'} onClick={() => { setSegmentFilter('fno'); setSegmentMenuAnchor(null); setDisplayLimit(100) }}>{market === 'US' ? 'ETF stocks' : 'F&O stocks'}</MenuItem><MenuItem selected={segmentFilter === 'non-fno'} onClick={() => { setSegmentFilter('non-fno'); setSegmentMenuAnchor(null); setDisplayLimit(100) }}>{market === 'US' ? 'Exclude ETFs' : 'Exclude F&O stocks'}</MenuItem></Menu><Menu anchorEl={darvasLookbackAnchor} open={Boolean(darvasLookbackAnchor)} onClose={() => setDarvasLookbackAnchor(null)}><MenuItem disabled>R1 cross lookback</MenuItem>{[1, 2, 3, 4, 5].map(session => <MenuItem key={session} selected={darvasLookback.includes(session)} onClick={() => { setDarvasLookback(current => current.includes(session) ? current.length > 1 ? current.filter(value => value !== session) : current : [...current, session].sort((a, b) => a - b)); setDisplayLimit(100) }}>{session === 1 ? 'Today' : `${session - 1} sessions ago`}</MenuItem>)}</Menu><Button className="clear-button" onClick={() => { setSelected([]); setMarketCapFilter('All market cap'); setSectorFilter('All sector'); setSegmentFilter('all'); setStockColumnFilters({}); setQuery(''); setDisplayLimit(100) }}>Clear all</Button><IconButton className="share-button"><ShareOutlinedIcon /></IconButton></Box>
             <Box className="result-meta"><Typography>{displayScanDate?.split('-').reverse().join('-') ?? 'Loading market scan'} · <strong>{loading ? 'Loading stocks…' : `${visibleRows.length.toLocaleString('en-IN')} stocks`}</strong></Typography><Typography>{loadError ? <span className="api-error">Market data unavailable: {loadError}</span> : market === 'US' && marketData?.availability?.enabled === false ? <span className="api-error">US market data is currently unavailable</span> : <>Active sort: <strong>{activeSortLabel} {stockSortDirection}</strong></>}</Typography></Box>
             {missingTableMetrics.length > 0 && <Typography className="darvas-feed-note">Current feed omits {missingTableMetrics.join(', ')} fields. Those column values show — until supplied.</Typography>}
