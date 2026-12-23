@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { loadMarketData, type MarketCode, type ScannerRow } from './api'
 import {
-  AppBar, Avatar, Box, Button, Chip, CssBaseline, IconButton, InputAdornment,
-  Menu, MenuItem, Paper, Stack, Tab, Tabs, TextField, ThemeProvider,
+  AppBar, Avatar, Box, Button, Chip, CircularProgress, CssBaseline, IconButton, InputAdornment,
+  Menu, MenuItem, Paper, Skeleton, Stack, Tab, Tabs, TextField, ThemeProvider,
   ToggleButton, ToggleButtonGroup, Toolbar, Tooltip, Typography, createTheme,
 } from '@mui/material'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
@@ -132,17 +132,6 @@ function App() {
   const sectorOptions = useMemo(() => [...new Set(sortedStocks.map(row => row.sector).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [sortedStocks])
   const indexLookup = useMemo(() => new Map((marketData?.indexes ?? []).map(index => [index.symbol, index])), [marketData])
   const darvasPivotHistoryAvailable = useMemo(() => (marketData?.snapshot.results ?? []).some(row => row.dailyPivots != null && row.prevDailyPivots != null && row.r1CrossedAgos != null), [marketData])
-  const missingTableMetrics = useMemo(() => {
-    const rows = marketData?.snapshot.results ?? []
-    const has = (check: (row: ScannerRow) => boolean) => rows.some(check)
-    return [
-      ...(!has(row => row.dailyZone != null || row.weeklyZone != null) ? ['pivot'] : []),
-      ...(!has(row => row.breakoutGain != null || !!row.breakoutCandles?.length) ? ['breakout'] : []),
-      ...(!has(row => row.stage2Score != null) ? ['Stage 2'] : []),
-      ...(!has(row => row.rsSwing != null) ? ['RS momentum'] : []),
-      ...(!has(row => row.rsRankT30 != null || row.rsRankT15 != null || row.rsRankT5 != null || row.rsRankT0 != null) ? ['RS rank history'] : []),
-    ]
-  }, [marketData])
   const supportedRecommendations = new Set(['EMAs Aligned', 'EMAs Converge', 'RSI > MA', 'Breakout stocks', 'IPO stocks', 'Segment', 'Veltrix Filter'])
   const visibleRows = useMemo(() => sortedStocks.filter(row => {
     const companyName = marketData?.companyNames[row.symbol] ?? ''
@@ -356,7 +345,6 @@ function App() {
               return <Tooltip key={label} title={tooltip}><span className="recommend-chip-wrap">{chip}{label === 'Veltrix Filter' && <IconButton size="small" className={`darvas-chip-settings ${isChosen ? 'chosen' : ''}`} aria-label="Configure Veltrix Filter lookback" onClick={event => setDarvasLookbackAnchor(event.currentTarget)}><TuneRoundedIcon /></IconButton>}</span></Tooltip>
             })}</Stack><Menu anchorEl={segmentMenuAnchor} open={Boolean(segmentMenuAnchor)} onClose={() => setSegmentMenuAnchor(null)}><MenuItem selected={segmentFilter === 'all'} onClick={() => { setSegmentFilter('all'); setSegmentMenuAnchor(null); setDisplayLimit(100) }}>All stocks</MenuItem><MenuItem selected={segmentFilter === 'fno'} onClick={() => { setSegmentFilter('fno'); setSegmentMenuAnchor(null); setDisplayLimit(100) }}>{market === 'US' ? 'ETF stocks' : 'F&O stocks'}</MenuItem><MenuItem selected={segmentFilter === 'non-fno'} onClick={() => { setSegmentFilter('non-fno'); setSegmentMenuAnchor(null); setDisplayLimit(100) }}>{market === 'US' ? 'Exclude ETFs' : 'Exclude F&O stocks'}</MenuItem></Menu><Menu anchorEl={darvasLookbackAnchor} open={Boolean(darvasLookbackAnchor)} onClose={() => setDarvasLookbackAnchor(null)}><MenuItem disabled>R1 cross lookback</MenuItem>{[1, 2, 3, 4, 5].map(session => <MenuItem key={session} selected={darvasLookback.includes(session)} onClick={() => { setDarvasLookback(current => current.includes(session) ? current.length > 1 ? current.filter(value => value !== session) : current : [...current, session].sort((a, b) => a - b)); setDisplayLimit(100) }}>{session === 1 ? 'Today' : `${session - 1} sessions ago`}</MenuItem>)}</Menu><Button className="clear-button" onClick={() => { setSelected([]); setMarketCapFilter('All market cap'); setSectorFilter('All sector'); setSegmentFilter('all'); setStockColumnFilters({}); setQuery(''); setDisplayLimit(100) }}>Clear all</Button><IconButton className="share-button"><ShareOutlinedIcon /></IconButton></Box>
             <Box className="result-meta"><Typography>{displayScanDate?.split('-').reverse().join('-') ?? 'Loading market scan'} · <strong>{loading ? 'Loading stocks…' : `${visibleRows.length.toLocaleString('en-IN')} stocks`}</strong></Typography><Typography>{loadError ? <span className="api-error">Market data unavailable: {loadError}</span> : market === 'US' && marketData?.availability?.enabled === false ? <span className="api-error">US market data is currently unavailable</span> : <>Active sort: <strong>{activeSortLabel} {stockSortDirection}</strong></>}</Typography></Box>
-            {missingTableMetrics.length > 0 && <Typography className="darvas-feed-note">Current feed omits {missingTableMetrics.join(', ')} fields. Those column values show — until supplied.</Typography>}
             <Box className="table-scroll" ref={tableScrollRef}>
               <table className="stock-table">
                 <colgroup>
@@ -397,7 +385,13 @@ function App() {
                     </tr>
                   })}
                   {!loading && !loadError && tableRows.length === 0 && <tr><td colSpan={19} className="empty-row">No stocks match your search.</td></tr>}
-                  {loading && <tr><td colSpan={19} className="empty-row">Loading live market snapshot…</td></tr>}
+                  {loading && Array.from({ length: 8 }, (_, rowIndex) => <tr key={`loading-row-${rowIndex}`} className="loading-stock-row">
+                    <td className="muted-cell">{rowIndex + 1}</td>
+                    <td className="right"><Skeleton variant="rounded" width={54} height={12} /></td>
+                    <td className="ticker"><span className="loading-row-ticker"><CircularProgress size={16} thickness={5} aria-label={`Loading stock row ${rowIndex + 1}`} /><span className="ticker-copy"><Skeleton width={92} height={15} /><Skeleton width={145} height={13} /></span></span></td>
+                    <td><Skeleton width="70%" height={14} /></td>
+                    {[44, 39, 28, 34, 42, 38, 74, 44, 58, 38, 38, 55, 38, 30, 84].map((width, cellIndex) => <td key={`loading-cell-${cellIndex}`}><Skeleton variant="rounded" width={width} height={12} /></td>)}
+                  </tr>)}
                   {loadError && <tr><td colSpan={19} className="empty-row">Could not load market data. {import.meta.env.PROD ? 'This static deployment needs a server-side API proxy.' : 'Start the Vite dev server to use the configured API proxy.'}</td></tr>}
                 </tbody>
               </table>

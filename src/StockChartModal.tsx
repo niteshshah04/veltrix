@@ -269,6 +269,18 @@ function PriceChart({ points, prefs, market }: { points: ChartPoint[]; prefs: Ch
   const pivotColors: Record<PivotLevel, string> = { r1: '#39414f', pp: '#2f6fe0', s1: '#39414f' }
   const pivotHistory = pivotSegments(points)
   const latestPivot = points[points.length - 1]?.pivot
+  const pivotTailItems = prefs.pivots && latestPivot
+    ? pivotKeys.flatMap(key => {
+      const value = asNumber(latestPivot[key])
+      return value != null && value >= priceMin && value <= priceMax ? [{ key, value, y: yPrice(value) }] : []
+    }).sort((a, b) => a.y - b.y)
+    : []
+  const pivotTagYs: number[] = []
+  pivotTailItems.forEach(item => {
+    pivotTagYs.push(Math.max(priceTop + 10, item.y, (pivotTagYs[pivotTagYs.length - 1] ?? priceTop - 12) + 22))
+  })
+  const pivotOverflow = Math.max(0, (pivotTagYs[pivotTagYs.length - 1] ?? priceBottom - 10) - (priceBottom - 10))
+  const pivotTailLabels = pivotTailItems.map((item, index) => ({ ...item, labelY: pivotTagYs[index] - pivotOverflow }))
 
   useEffect(() => {
     const node = wrapRef.current
@@ -302,10 +314,8 @@ function PriceChart({ points, prefs, market }: { points: ChartPoint[]; prefs: Ch
     <svg className="stock-chart-plot" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" role="img" aria-label="Candlestick price chart with volume" onPointerMove={event => handlePointerMove(event, 'price')}>
       <rect x={left} y={priceTop} width={right - left} height={priceBottom - priceTop} fill="#fff" />
       {ticks.map((tick, index) => {
-        const coveredByPivotTag = prefs.pivots && latestPivot && pivotKeys.some(key => {
-          const value = asNumber(latestPivot[key])
-          return value != null && Math.abs(yPrice(value) - yPrice(tick)) < 11
-        })
+        const tickY = yPrice(tick)
+        const coveredByPivotTag = pivotTailLabels.some(item => Math.abs(item.labelY - tickY) < 12 || Math.abs(item.y - tickY) < 11)
         return <g key={`grid-${index}`}><line x1={left} x2={right} y1={yPrice(tick)} y2={yPrice(tick)} className="chart-grid-line" />{!coveredByPivotTag && <text x={right + 12} y={yPrice(tick) + 4} className="chart-axis-label">{formatPrice(tick, market)}</text>}</g>
       })}
       {prefs.pivots && pivotHistory.map((segment, segmentIndex) => pivotKeys.map(key => {
@@ -314,13 +324,12 @@ function PriceChart({ points, prefs, market }: { points: ChartPoint[]; prefs: Ch
         const y = yPrice(value)
         return <line key={`pivot-${segmentIndex}-${key}`} x1={xAt(segment.start)} x2={xAt(segment.end)} y1={y} y2={y} stroke={pivotColors[key]} strokeWidth={key === 'pp' ? 1.5 : 1.15} />
       }))}
-      {prefs.pivots && latestPivot && pivotKeys.map(key => {
-        const value = asNumber(latestPivot[key])
-        if (value == null || value < priceMin || value > priceMax) return null
-        const y = yPrice(value)
-        const label = key.toUpperCase()
-        return <g key={`pivot-tail-${key}`} className="chart-pivot-tail"><line x1={xAt(points.length - 1)} x2={right + 4} y1={y} y2={y} stroke={pivotColors[key]} strokeWidth={key === 'pp' ? 1.6 : 1.25} /><rect x={right + 5} y={y - 9} width="91" height="18" rx="3" fill={pivotColors[key]} /><text x={right + 11} y={y + 3.5}>{label} {formatPrice(value, market)}</text></g>
-      })}
+      {pivotTailLabels.map(({ key, value, y, labelY }) => <g key={`pivot-tail-${key}`} className="chart-pivot-tail">
+        <line x1={xAt(points.length - 1)} x2={right + 3} y1={y} y2={y} stroke={pivotColors[key]} strokeWidth={key === 'pp' ? 1.6 : 1.25} />
+        <path d={`M${right + 3},${y} H${right + 8} V${labelY}`} fill="none" stroke={pivotColors[key]} strokeWidth="1" />
+        <rect x={right + 9} y={labelY - 9} width="87" height="18" rx="4" fill={pivotColors[key]} />
+        <text x={right + 15} y={labelY + 3.5}>{key.toUpperCase()} {formatPrice(value, market)}</text>
+      </g>)}
       {prefs.darvas && <><path d={stepPath(points.map(point => point.darvasTop), xAt, yPrice)} fill="none" stroke="#209c7d" strokeWidth="1.8" /><path d={stepPath(points.map(point => point.darvasBottom), xAt, yPrice)} fill="none" stroke="#209c7d" strokeWidth="1.8" /><path d={stepPath(points.map(point => point.darvasTop != null && point.darvasBottom != null ? (point.darvasTop + point.darvasBottom) / 2 : null), xAt, yPrice)} fill="none" stroke="#209c7d" strokeWidth="0.8" strokeDasharray="4 4" opacity="0.45" /></>}
       {prefs.fractal && <><path d={stepPath(points.map(point => point.fractalHigh), xAt, yPrice)} fill="none" stroke="#ad66c8" strokeWidth="1.25" strokeDasharray="6 4" /><path d={stepPath(points.map(point => point.fractalLow), xAt, yPrice)} fill="none" stroke="#3985cb" strokeWidth="1.25" strokeDasharray="6 4" />{points.map((point, index) => point.fractalDirection ? <path key={`fractal-${point.candle.date}`} d={point.fractalDirection === 'up' ? `M${xAt(index) - 5},${yPrice(point.candle.low) + 14} L${xAt(index)},${yPrice(point.candle.low) + 4} L${xAt(index) + 5},${yPrice(point.candle.low) + 14} Z` : `M${xAt(index) - 5},${yPrice(point.candle.high) - 14} L${xAt(index)},${yPrice(point.candle.high) - 4} L${xAt(index) + 5},${yPrice(point.candle.high) - 14} Z`} fill={point.fractalDirection === 'up' ? '#179b72' : '#c34b59'} /> : null)}</>}
       {prefs.emas.map(period => <path key={`ema-${period}`} d={linePath(points.map(point => point[`ema${period}` as keyof ChartPoint] as number | null), xAt, yPrice)} fill="none" stroke={emaColors[period]} strokeWidth={period === 200 ? 1.55 : 1.65} opacity="0.95" />)}
@@ -367,7 +376,6 @@ function StockChartModal({ stock, companyName, market, previousSymbol, nextSymbo
   const [access, setAccess] = useState<Awaited<ReturnType<typeof loadStockChartAccess>> | null>(null)
   const [loading, setLoading] = useState(true)
   const [chartError, setChartError] = useState<string | null>(null)
-  const [accessError, setAccessError] = useState(false)
   const [prefs, setPrefs] = useState<ChartPrefs>(readPrefs)
 
   useEffect(() => {
@@ -376,14 +384,13 @@ function StockChartModal({ stock, companyName, market, previousSymbol, nextSymbo
     setAccess(null)
     setLoading(true)
     setChartError(null)
-    setAccessError(false)
     loadStockChart(stock.symbol, controller.signal)
       .then(result => setChart(result))
       .catch(error => { if (!controller.signal.aborted) setChartError(error instanceof Error ? error.message : 'Unable to load chart data') })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     loadStockChartAccess(stock.symbol, controller.signal)
       .then(result => setAccess(result))
-      .catch(() => { if (!controller.signal.aborted) setAccessError(true) })
+      .catch(() => undefined)
     return () => controller.abort()
   }, [stock.symbol])
 
@@ -440,7 +447,6 @@ function StockChartModal({ stock, companyName, market, previousSymbol, nextSymbo
         <button type="button" className="chart-nav-button chart-nav-next" disabled={!nextSymbol} aria-label="Next stock" onClick={() => nextSymbol && onNavigate(nextSymbol)}>›</button>
       </div>
       {loading ? <div className="stock-chart-state">Loading {stock.symbol} chart…</div> : chartError ? <div className="stock-chart-state stock-chart-error">{chartError}</div> : visiblePoints.length === 0 ? <div className="stock-chart-state">No candle history is available for {stock.symbol}.</div> : <>
-        {accessError && <div className="chart-access-note">Chart overlays use calculated values because chart-access is unavailable in this session.</div>}
         <div className="stock-chart-content"><PriceChart points={visiblePoints} prefs={prefs} market={market} /><div className="stock-chart-legend">{prefs.emas.map(period => <span key={period}><i style={{ background: emaColors[period] }} />EMA {period}</span>)}<span><i className="legend-volume" />Volume</span><span><i className="legend-volume-average" />Vol MA</span></div></div>
       </>}
     </section>

@@ -67,13 +67,11 @@ function IndexTable({
   rows,
   constituents,
   watchlist,
-  watchlistError,
   market,
 }: {
   rows: SectorIndexRow[]
   constituents: Record<string, string[]>
   watchlist: Set<string>
-  watchlistError: string | null
   market: MarketCode
 }) {
   const [period, setPeriod] = useState<Period>('D')
@@ -167,7 +165,6 @@ function IndexTable({
       <Typography className="sector-data-date">{rows.length ? `${displayRows.length} of ${rows.length} indices` : ''}</Typography>
     </Box>
 
-    {watchlistError && <SectorDataMessage message={`Index watchlist: ${watchlistError}. Index data is still available below.`} />}
     {compareMode && <Box className="sector-compare-strip"><strong>Compare indices</strong><span>Select index rows to compare them.</span>{selected.map(symbol => <button key={symbol} onClick={() => toggleIndex(symbol)}>{symbol} ×</button>)}</Box>}
 
     {mode === 'charts' ? <Box className="index-chart-list">
@@ -182,7 +179,7 @@ function IndexTable({
       <table className="sector-index-table">
         <colgroup><col className="idx-col-watch" /><col className="idx-col-number" /><col className="idx-col-name" /><col className="idx-col-price" /><col className="idx-col-change" /><col className="idx-col-high" /><col className="idx-col-rsi" /><col className="idx-col-emas" /><col className="idx-col-distance" /><col className="idx-col-cross" /><col className="idx-col-pivot" /><col className="idx-col-pivot" />{showRanks && <col className="idx-col-ranks" />}</colgroup>
         <thead><tr>
-          <th className="index-watch-col"><Tooltip title={watchlistError || 'Index watchlist'}><span>Ⓦ</span></Tooltip></th><th>#</th><th>{sortHeader('INDEX', 'name')}</th><th>{sortHeader('PRICE', 'price')}</th>
+          <th className="index-watch-col"><Tooltip title="Index watchlist"><span>Ⓦ</span></Tooltip></th><th>#</th><th>{sortHeader('INDEX', 'name')}</th><th>{sortHeader('PRICE', 'price')}</th>
           <th><Box className="sector-table-head-controls">{sortHeader('% CHG', 'change')}<button type="button" className={`sector-header-filter ${changeFilter !== 'all' ? 'filter-active' : ''}`} onClick={event => setChangeMenuAnchor(event.currentTarget)}>{period === 'W' ? '1W' : '1D'}⌄</button></Box></th>
           <th>{sortHeader('52W HIGH', 'high')}</th><th>{sortHeader('RSI', 'rsi')}</th><th>EMAS</th>
           <th><Box className="sector-table-head-controls">{sortHeader('% FROM', 'distance')}<button type="button" className={`sector-header-filter ${distanceFilter !== 'all' || emaPeriod !== 20 ? 'filter-active' : ''}`} onClick={event => setEmaMenuAnchor(event.currentTarget)}>{emaPeriod}EMA⌄</button></Box></th>
@@ -199,7 +196,7 @@ function IndexTable({
           const members = constituents[row.symbol] ?? []
           return <Fragment key={row.symbol}>
             <tr key={row.symbol} className={`${compareMode && selected.includes(row.symbol) ? 'index-selected' : ''} ${expanded === row.symbol ? 'index-expanded' : ''}`} onClick={() => compareMode ? toggleIndex(row.symbol) : setExpanded(current => current === row.symbol ? null : row.symbol)}>
-              <td className="index-watch-col"><Tooltip title={watchlistError || (watchlist.has(row.symbol) ? 'In your index watchlist' : 'Not in your index watchlist')}><span className={watchlist.has(row.symbol) ? 'watch-on' : 'watch-off'}>{watchlist.has(row.symbol) ? '●' : '○'}</span></Tooltip></td>
+              <td className="index-watch-col"><Tooltip title={watchlist.has(row.symbol) ? 'In your index watchlist' : 'Not in your index watchlist'}><span className={watchlist.has(row.symbol) ? 'watch-on' : 'watch-off'}>{watchlist.has(row.symbol) ? '●' : '○'}</span></Tooltip></td>
               <td className="index-row-number">{index + 1}</td><td className="index-name-cell"><span className="index-symbol-glyph">▥</span><strong>{row.displayName || row.symbol}</strong></td>
               <td>{formatPrice(row.exchangeClose ?? row.currentClose, market)}</td><td><span className={`index-change-pill ${changeClass(change)}`}>{formatPct(change)}</span>{period === 'Both' && <small className="index-secondary-value">W {formatPct(row.chg1w)}</small>}</td>
               <td>{formatPct(row.w52HighDist)}</td><td>{formatNumber(rsi, 1)}</td>
@@ -449,7 +446,7 @@ export default function SectorsDashboard({ scannerRows, scannerLoading, market }
     {loading && <SectorDataMessage message="Loading sector indices, money flow and turnover history…" />}
     {loadError && <SectorDataMessage message={loadError} />}
     {activeView === 'Market Indices' && data?.indices.error && <SectorDataMessage message={`Sector indices unavailable: ${data.indices.error}`} />}
-    {activeView === 'Market Indices' && <IndexTable rows={indexRows} constituents={constituents} watchlist={watchlist} watchlistError={data?.watchlist.error ?? null} market={market} />}
+    {activeView === 'Market Indices' && <IndexTable rows={indexRows} constituents={constituents} watchlist={watchlist} market={market} />}
     {activeView === 'Sector Ranking' && (data ? <SectorRanking data={data} scannerRows={scannerRows} /> : <SectorDataMessage message={scannerLoading ? 'Loading stock data…' : 'Sector ranking is not available.'} />)}
     {activeView === 'Turnover A/D' && data?.shareHistory.error && <SectorDataMessage message={`Sector turnover history unavailable: ${data.shareHistory.error}`} />}
     {activeView === 'Turnover A/D' && <TurnoverHeatmap history={history} mode="ad" scannerRows={scannerRows} />}

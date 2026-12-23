@@ -405,7 +405,6 @@ body { min-width: 360px; background: #f4f7f5; }
 .recommend-chip-wrap .darvas-chip-settings.chosen { border-color: #078264; background: #e0f1eb; color: #08765a; }
 .recommend-chip-wrap .recommend-chip:has(+ .darvas-chip-settings) { border-radius: 18px 0 0 18px; }
 .darvas-chip-settings .MuiSvgIcon-root { font-size: 15px; }
-.darvas-feed-note { padding: 7px 14px; border-top: 1px solid #eadfbd; border-bottom: 1px solid #eadfbd; background: #fff9e9; color: #765b20; font-size: 10px !important; line-height: 1.3; }
 .results-card .stock-table { width: 2800px !important; min-width: 2800px !important; max-width: none !important; table-layout: fixed; }
 .stock-table .stock-col-number { width: 2%; }
 .stock-table .stock-col-cap { width: 4%; }
@@ -629,7 +628,6 @@ body { min-width: 360px; background: #f4f7f5; }
 .chart-tool-icon:hover { background: #e8f0ec; color: #173b57; }
 .stock-chart-state { display: grid; flex: 1; place-items: center; padding: 30px; color: #687a73; font-size: 14px; }
 .stock-chart-error { color: #b43e4d; }
-.chart-access-note { padding: 7px 17px; border-bottom: 1px solid #ead9b7; background: #fff8e9; color: #805e17; font-size: 11px; }
 .stock-chart-content { display: flex; min-height: 0; flex: 1; flex-direction: column; overflow: auto; padding: 8px 12px 10px; }
 .stock-chart-plot-wrap { position: relative; min-height: 0; }
 .stock-chart-plot { display: block; width: 100%; height: clamp(300px, 44vh, 500px); overflow: visible; }
@@ -681,3 +679,10 @@ body { min-width: 360px; background: #f4f7f5; }
   .stock-chart-plot { height: 38vh; min-height: 235px; }
   .stock-chart-rsi { height: 115px; }
 }
+
+.stock-table tbody tr.loading-stock-row td { height: 48px; }
+.stock-table tbody tr.loading-stock-row .MuiSkeleton-root { background-color: rgba(23, 59, 87, .08); }
+.stock-table tbody tr.loading-stock-row .MuiSkeleton-wave::after { background: linear-gradient(90deg, transparent, rgba(57, 143, 161, .14), transparent); }
+.loading-row-ticker { display: inline-flex; width: calc(100% - 25px); align-items: center; gap: 9px; vertical-align: middle; }
+.loading-row-ticker > .MuiCircularProgress-root { flex: 0 0 auto; color: #398fa1; }
+.loading-row-ticker .ticker-copy { gap: 0; }
