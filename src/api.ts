@@ -173,13 +173,13 @@ function withApiBase(path: string) {
   if (import.meta.env.PROD) {
     const file = staticApiFiles[path]
     if (!file) throw new Error(`No static market-data file is configured for ${path}`)
-    return `${import.meta.env.BASE_URL}data/${file}`
+    return `${import.meta.env.BASE_URL}data/${file}?refresh=${Date.now()}`
   }
   return path
 }
 
 async function getJson<T>(path: string, signal: AbortSignal): Promise<T> {
-  const response = await fetch(withApiBase(path), { signal, headers: { Accept: 'application/json' } })
+  const response = await fetch(withApiBase(path), { signal, cache: 'no-store', headers: { Accept: 'application/json' } })
   if (!response.ok) throw new Error(`Request for ${path} failed (${response.status})`)
   return response.json() as Promise<T>
 }
@@ -222,7 +222,7 @@ async function getApiResult<T>(path: string, signal: AbortSignal): Promise<ApiRe
 
 async function getWatchlistResult(signal: AbortSignal): Promise<ApiResult<unknown>> {
   try {
-    const response = await fetch(withApiBase('/api/user/index-watchlist'), { signal, headers: { Accept: 'application/json' } })
+    const response = await fetch(withApiBase('/api/user/index-watchlist'), { signal, cache: 'no-store', headers: { Accept: 'application/json' } })
     const body: unknown = await response.json()
     if (!response.ok) {
       const message = body && typeof body === 'object' && 'error' in body ? String(body.error) : `Request failed (${response.status})`
