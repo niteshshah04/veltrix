@@ -84,10 +84,16 @@ async function fetchChart(symbol) {
       await pause(Math.max(1, retryAfter) * 1000)
       continue
     }
-    if (response.status === 404) {
+    // Some scanner rows contain symbols the chart service does not recognize
+    // (for example, class shares such as BH.A). Those stocks can still appear
+    // in the scanner, so save an empty chart and let the UI show its empty state.
+    if ([400, 404, 422].includes(response.status)) {
       const unavailable = { symbol, candles: [], weekly: { candles: [] } }
       await writeFile(path.join(chartDirectory, `${chartFileKey(symbol)}.json`), `${JSON.stringify(unavailable)}\n`)
       chartCompleted += 1
+      if (chartCompleted % 100 === 0 || chartCompleted === symbols.length) {
+        console.log(`Saved chart data for ${chartCompleted}/${symbols.length} stocks`)
+      }
       return
     }
     if (!response.ok) throw new Error(`Chart request for ${symbol} failed (${response.status})`)
