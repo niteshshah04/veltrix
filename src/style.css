@@ -135,7 +135,6 @@ body { min-width: 360px; background: #f4f7f5; }
 /* Explicit column sizing keeps the native table aligned while the data area scrolls. */
 .stock-table { width: max-content; min-width: 2187px; table-layout: fixed; }
 .stock-col-number { width: 42px; }
-.stock-col-watchlist { width: 140px; }
 .stock-col-cap { width: 110px; }
 .stock-col-ticker { width: 220px; }
 .stock-col-sector { width: 235px; }
@@ -409,7 +408,6 @@ body { min-width: 360px; background: #f4f7f5; }
 .darvas-feed-note { padding: 7px 14px; border-top: 1px solid #eadfbd; border-bottom: 1px solid #eadfbd; background: #fff9e9; color: #765b20; font-size: 10px !important; line-height: 1.3; }
 .results-card .stock-table { width: 2800px !important; min-width: 2800px !important; max-width: none !important; table-layout: fixed; }
 .stock-table .stock-col-number { width: 2%; }
-.stock-table .stock-col-watchlist { width: 4%; }
 .stock-table .stock-col-cap { width: 4%; }
 .stock-table .stock-col-ticker { width: 11%; }
 .stock-table .stock-col-sector { width: 10%; }
@@ -431,7 +429,7 @@ body { min-width: 360px; background: #f4f7f5; }
 .stock-table .group-head th:first-child, .stock-table .group-head th:nth-child(2), .stock-table .group-head th:nth-child(3),
 .stock-table .column-head th, .stock-table tbody td { position: static !important; left: auto !important; z-index: auto !important; box-shadow: none !important; }
 .stock-table .group-head th:first-child { width: 2%; }
-.stock-table .group-head th:nth-child(2) { width: 8%; }
+.stock-table .group-head th:nth-child(2) { width: 4%; }
 .stock-table .group-head th:nth-child(3) { width: 11%; }
 .stock-table .group-head th { height: auto !important; min-height: 36px; padding: 4px 5px !important; font-size: 9px; white-space: normal; }
 .stock-table .group-head th .MuiIconButton-root { padding: 2px; }
@@ -447,7 +445,6 @@ body { min-width: 360px; background: #f4f7f5; }
 .column-filter-button .MuiSvgIcon-root { font-size: 11px; }
 .column-filter-button.is-filtered { border-radius: 3px; background: #cce8dd; color: #075640; }
 .stock-table tbody td { height: 36px; padding: 3px 3px; overflow: hidden; font-size: 9px; line-height: 1.15; text-overflow: ellipsis; }
-.stock-table tbody td.watch-circles { font-size: 12px !important; letter-spacing: 1px; }
 .stock-table tbody td.ticker { padding-right: 19px; }
 .stock-table td.ticker > .MuiSvgIcon-root { margin-right: 3px; font-size: 13px; }
 .stock-table td.ticker .ticker-label { width: calc(100% - 15px); max-width: calc(100% - 15px); align-items: center; gap: 3px; }
@@ -501,7 +498,6 @@ body { min-width: 360px; background: #f4f7f5; }
 .stock-table .column-head th small { font-size: 11px; }
 .stock-sort-button { font-size: 11px; }
 .stock-table tbody td { height: 42px; font-size: 11px; }
-.stock-table tbody td.watch-circles { font-size: 14px !important; }
 .stock-table td.ticker .ticker-copy strong { font-size: 11px; }
 .stock-table td.ticker .ticker-copy small { font-size: 11px; line-height: 1.1; }
 .stock-table .metric-pill { font-size: 11px; }
@@ -532,21 +528,20 @@ body { min-width: 360px; background: #f4f7f5; }
   .stock-table td.ticker .ticker-copy strong, .stock-table td.ticker .ticker-copy small { font-size: 11px; }
 }
 
-/* Keep the row number, watchlist, market cap, and ticker visible while other columns scroll. */
-.stock-table .column-head th:nth-child(-n+4),
-.stock-table tbody td:nth-child(-n+4) { position: sticky !important; z-index: 14 !important; }
+/* Keep the row number, market cap, and ticker visible while other columns scroll. */
+.stock-table .column-head th:nth-child(-n+3),
+.stock-table tbody td:nth-child(-n+3) { position: sticky !important; z-index: 14 !important; }
 .stock-table .column-head th { top: 36px !important; }
 .stock-table .column-head th:nth-child(1), .stock-table tbody td:nth-child(1) { left: 0 !important; }
 .stock-table .column-head th:nth-child(2), .stock-table tbody td:nth-child(2) { left: 56px !important; }
-.stock-table .column-head th:nth-child(3), .stock-table tbody td:nth-child(3) { left: 168px !important; }
-.stock-table .column-head th:nth-child(4), .stock-table tbody td:nth-child(4) { left: 280px !important; box-shadow: 4px 0 7px -6px #52655d !important; }
-.stock-table .column-head th:nth-child(-n+4) { z-index: 18 !important; background-color: #eaf4f0 !important; }
-.stock-table tbody td:nth-child(-n+4) { background-color: #fff !important; }
-.stock-table tbody tr:nth-child(even) td:nth-child(-n+4) { background-color: #f5f9f7 !important; }
-.stock-table tbody tr:hover td:nth-child(-n+4) { background-color: #eaf5f0 !important; }
+.stock-table .column-head th:nth-child(3), .stock-table tbody td:nth-child(3) { left: 168px !important; box-shadow: 4px 0 7px -6px #52655d !important; }
+.stock-table .column-head th:nth-child(-n+3) { z-index: 18 !important; background-color: #eaf4f0 !important; }
+.stock-table tbody td:nth-child(-n+3) { background-color: #fff !important; }
+.stock-table tbody tr:nth-child(even) td:nth-child(-n+3) { background-color: #f5f9f7 !important; }
+.stock-table tbody tr:hover td:nth-child(-n+3) { background-color: #eaf5f0 !important; }
 .stock-table .group-head th:nth-child(1) { position: sticky !important; left: 0 !important; z-index: 22 !important; }
 .stock-table .group-head th:nth-child(2) { position: sticky !important; left: 56px !important; z-index: 21 !important; }
-.stock-table .group-head th:nth-child(3) { position: sticky !important; left: 280px !important; z-index: 21 !important; }
+.stock-table .group-head th:nth-child(3) { position: sticky !important; left: 168px !important; z-index: 21 !important; }
 
 /* VELTRIX brand palette: navy structure with cyan interaction accents. */
 :root { --veltrix-navy: #173b57; --veltrix-cyan: #398fa1; --veltrix-cyan-soft: #eaf3f5; --veltrix-cyan-border: #bdd6dc; }
@@ -578,8 +573,8 @@ body { min-width: 360px; background: #f4f7f5; }
 .stock-table .group-head th:nth-child(2),
 .stock-table .group-head th:nth-child(3) { position: sticky !important; top: 0 !important; z-index: 30 !important; }
 .stock-table .column-head th { position: sticky !important; top: 36px !important; z-index: 25 !important; }
-.stock-table .column-head th:nth-child(-n+4) { z-index: 35 !important; }
-.stock-table tbody td:nth-child(-n+4) { z-index: 5 !important; }
+.stock-table .column-head th:nth-child(-n+3) { z-index: 35 !important; }
+.stock-table tbody td:nth-child(-n+3) { z-index: 5 !important; }
 .stock-table .group-head th:nth-child(1) { z-index: 40 !important; }
 .stock-table .group-head th:nth-child(2),
 .stock-table .group-head th:nth-child(3) { z-index: 39 !important; }

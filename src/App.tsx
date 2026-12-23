@@ -356,19 +356,19 @@ function App() {
             <Box className="table-scroll" ref={tableScrollRef}>
               <table className="stock-table">
                 <colgroup>
-                  <col className="stock-col stock-col-number" /><col className="stock-col stock-col-watchlist" /><col className="stock-col stock-col-cap" /><col className="stock-col stock-col-ticker" /><col className="stock-col stock-col-sector" />
+                  <col className="stock-col stock-col-number" /><col className="stock-col stock-col-cap" /><col className="stock-col stock-col-ticker" /><col className="stock-col stock-col-sector" />
                   <col className="stock-col stock-col-price" /><col className="stock-col stock-col-change" /><col className="stock-col stock-col-rsi" /><col className="stock-col stock-col-volume" /><col className="stock-col stock-col-gap" /><col className="stock-col stock-col-high" />
                   <col className="stock-col stock-col-emas" /><col className="stock-col stock-col-ema-distance" /><col className="stock-col stock-col-ema-cross" />
                   <col className="stock-col stock-col-daily-pivot" /><col className="stock-col stock-col-weekly-pivot" /><col className="stock-col stock-col-breakout" /><col className="stock-col stock-col-stage2" /><col className="stock-col stock-col-rs" /><col className="stock-col stock-col-rs-history" />
                 </colgroup>
                 <thead>
                   <tr className="group-head">
-                    <th><Tooltip title="Full screen"><IconButton size="small" aria-label="Toggle full screen" onClick={() => { if (document.fullscreenElement) void document.exitFullscreen(); else void tableScrollRef.current?.requestFullscreen() }}><FullscreenRoundedIcon /></IconButton></Tooltip></th><th colSpan={2}></th>
+                    <th><Tooltip title="Full screen"><IconButton size="small" aria-label="Toggle full screen" onClick={() => { if (document.fullscreenElement) void document.exitFullscreen(); else void tableScrollRef.current?.requestFullscreen() }}><FullscreenRoundedIcon /></IconButton></Tooltip></th><th></th>
                     <th><Button size="small" variant="outlined" startIcon={<ContentCopyRoundedIcon />} onClick={() => { void navigator.clipboard?.writeText(visibleRows.map(row => row.symbol).join(', ')); setCopied(true); window.setTimeout(() => setCopied(false), 1600) }}>{copied ? 'Copied!' : 'Copy Tickers'}</Button></th><th></th>
                     <th colSpan={6}>PRICE &amp; VOLUME</th><th colSpan={3}>EMAS</th><th colSpan={2}>PIVOTS</th><th>BREAKOUT STOCKS</th><th></th><th colSpan={2}>RELATIVE STRENGTH</th>
                   </tr>
                   <tr className="column-head">
-                    <th>#</th><th>MY WATCHLIST<small>◯ &nbsp;◯ &nbsp;◯<br />A &nbsp; B &nbsp; C</small></th>
+                    <th>#</th>
                     {renderStockHeader(market === 'US' ? 'M.CAP $B' : 'M.CAP CR.', 'marketCapCr', 'marketCap')}{renderStockHeader('TICKER', 'symbol', 'ticker')}{renderStockHeader('SECTOR', 'sector', 'sector')}
                     {renderStockHeader(market === 'US' ? 'PRICE ($)' : 'PRICE (₹)', 'price', 'price', 'Latest close')}{renderStockHeader('1D%', 'chg1d', 'change')}{renderStockHeader('RSI', 'rsi', 'rsi')}{renderStockHeader('VOLUME', 'volRatio1d9d', 'volume', '1D / 9D')}{renderStockHeader('GAP', 'gapPct', 'gap', 'Opening')}{renderStockHeader('52W HIGH', 'w52HighDist', 'high')}
                     {renderStockHeader('EMAS', 'emas', 'emas')}{renderStockHeader('% FROM 20EMA', 'emaDistPct', 'distance')}{renderStockHeader('EMA CROSS', 'emaCrossCandles', 'cross', '10 × 20')}
@@ -381,7 +381,7 @@ function App() {
                     const breakoutDate = formatShortDate(row.breakoutDate ?? row.breakoutCandles?.[0]?.date)
                     const rankHistory = [row.rsRankT30, row.rsRankT15, row.rsRankT5, row.rsRankT0]
                     return <tr key={row.symbol}>
-                      <td className="muted-cell">{i + 1}</td><td className="watch-circles"><span>○</span><span>○</span><span>○</span></td><td className="right">{market === 'US' ? row.marketCapUsd == null ? '—' : (row.marketCapUsd / 1_000_000_000).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : row.marketCapCr == null ? '—' : Math.round(row.marketCapCr).toLocaleString('en-IN')}</td>
+                      <td className="muted-cell">{i + 1}</td><td className="right">{market === 'US' ? row.marketCapUsd == null ? '—' : (row.marketCapUsd / 1_000_000_000).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : row.marketCapCr == null ? '—' : Math.round(row.marketCapCr).toLocaleString('en-IN')}</td>
                       <td className="ticker"><Tooltip title={`${marketData?.companyNames[row.symbol] || row.symbol} - ${row.sector}`} placement="top" arrow><span className="ticker-label"><BarChartRoundedIcon /><span className="ticker-copy"><strong>{row.symbol}</strong><small>{marketData?.companyNames[row.symbol] || row.symbol}</small></span></span></Tooltip><VisibilityOutlinedIcon className="row-eye" /></td><td className="sector-cell">{row.sector}</td>
                       <td className="right">{getRowPrice(row) == null ? '—' : getRowPrice(row)!.toLocaleString(market === 'US' ? 'en-US' : 'en-IN', { minimumFractionDigits: market === 'US' ? 2 : 1, maximumFractionDigits: market === 'US' ? 2 : 1 })}</td><td><span className={`metric-pill ${(row.chg1d ?? 0) <= 2 ? 'outlined' : ''}`}>{row.chg1d == null ? '—' : `${row.chg1d > 0 ? '+' : ''}${row.chg1d.toFixed(1)}%`}</span></td>
                       <td>{row.rsi == null ? '—' : row.rsi.toFixed(0)} <i className={row.rsi != null && row.rsi < 50 ? 'dot red' : 'dot'} /></td><td>{row.volRatio1d9d == null ? '—' : `${row.volRatio1d9d.toFixed(1)}x`}</td><td><span className="metric-pill outlined">{row.gapPct == null ? '—' : `${row.gapPct > 0 ? '+' : ''}${row.gapPct.toFixed(1)}%`}</span></td><td>{row.w52HighDist == null ? '—' : `${row.w52HighDist.toFixed(1)}%`}</td>
@@ -392,9 +392,9 @@ function App() {
                       <td><span className="rs-rank-history">{rankHistory.map((rank, rankIndex) => <span className="rs-rank-item" key={rankIndex}>{rankIndex > 0 && <i className="rank-arrow">→</i>}<b className={`rs-rank ${rankTone(rank)}`}>{rank ?? '—'}</b></span>)}</span></td>
                     </tr>
                   })}
-                  {!loading && !loadError && tableRows.length === 0 && <tr><td colSpan={20} className="empty-row">No stocks match your search.</td></tr>}
-                  {loading && <tr><td colSpan={20} className="empty-row">Loading live market snapshot…</td></tr>}
-                  {loadError && <tr><td colSpan={20} className="empty-row">Could not load market data. {import.meta.env.PROD ? 'This static deployment needs a server-side API proxy.' : 'Start the Vite dev server to use the configured API proxy.'}</td></tr>}
+                  {!loading && !loadError && tableRows.length === 0 && <tr><td colSpan={19} className="empty-row">No stocks match your search.</td></tr>}
+                  {loading && <tr><td colSpan={19} className="empty-row">Loading live market snapshot…</td></tr>}
+                  {loadError && <tr><td colSpan={19} className="empty-row">Could not load market data. {import.meta.env.PROD ? 'This static deployment needs a server-side API proxy.' : 'Start the Vite dev server to use the configured API proxy.'}</td></tr>}
                 </tbody>
               </table>
               <Menu anchorEl={stockFilterMenu?.anchorEl ?? null} open={Boolean(stockFilterMenu)} onClose={() => setStockFilterMenu(null)}>{filterMenuOptions.map(option => {
