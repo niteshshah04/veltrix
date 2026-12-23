@@ -24,6 +24,10 @@ const endpoints = {
 
 await mkdir(outputDirectory, { recursive: true })
 const chartSymbolsByMarket = { IN: new Set(), US: new Set() }
+const indexSymbolsByMarket = {
+  IN: new Set(['NIFTY 50', 'NIFTY 100', 'NIFTY MIDCAP 150', 'NIFTY SMLCAP 250']),
+  US: new Set(),
+}
 
 for (const [fileName, endpoint] of Object.entries(endpoints)) {
   const response = await fetch(`${apiOrigin}${endpoint}`, {
@@ -48,18 +52,33 @@ for (const [fileName, endpoint] of Object.entries(endpoints)) {
       if (typeof row.symbol === 'string' && row.symbol) chartSymbolsByMarket[market].add(row.symbol)
     }
   }
+  if (fileName === 'us-sector-indices.json') {
+    for (const row of (Array.isArray(data) ? data : []).slice(0, 4)) {
+      if (typeof row.symbol === 'string' && row.symbol) indexSymbolsByMarket.US.add(row.symbol)
+    }
+  }
 }
 
 const chartDirectory = path.join(outputDirectory, 'charts')
 const usChartDirectory = path.join(outputDirectory, 'us-charts')
 const usChartAccessDirectory = path.join(outputDirectory, 'us-chart-access')
+const indexChartDirectory = path.join(outputDirectory, 'index-charts')
+const usIndexChartDirectory = path.join(outputDirectory, 'us-index-charts')
+const indexChartAccessDirectory = path.join(outputDirectory, 'index-chart-access')
+const usIndexChartAccessDirectory = path.join(outputDirectory, 'us-index-chart-access')
 await mkdir(chartDirectory, { recursive: true })
 await mkdir(usChartDirectory, { recursive: true })
 await mkdir(usChartAccessDirectory, { recursive: true })
+await mkdir(indexChartDirectory, { recursive: true })
+await mkdir(usIndexChartDirectory, { recursive: true })
+await mkdir(indexChartAccessDirectory, { recursive: true })
+await mkdir(usIndexChartAccessDirectory, { recursive: true })
 const configuredChartLimit = Number.parseInt(process.env.CHART_PREFETCH_LIMIT ?? '', 10)
 const allChartJobs = [
-  ...[...chartSymbolsByMarket.IN].map(symbol => ({ market: 'IN', symbol })),
-  ...[...chartSymbolsByMarket.US].map(symbol => ({ market: 'US', symbol })),
+  ...[...chartSymbolsByMarket.IN].map(symbol => ({ market: 'IN', symbol, entity: 'stocks' })),
+  ...[...chartSymbolsByMarket.US].map(symbol => ({ market: 'US', symbol, entity: 'stocks' })),
+  ...[...indexSymbolsByMarket.IN].map(symbol => ({ market: 'IN', symbol, entity: 'indices' })),
+  ...[...indexSymbolsByMarket.US].map(symbol => ({ market: 'US', symbol, entity: 'indices' })),
 ]
 const chartJobs = Number.isFinite(configuredChartLimit) && configuredChartLimit > 0
   ? allChartJobs.slice(0, configuredChartLimit)
@@ -80,12 +99,12 @@ async function waitForChartSlot() {
   if (scheduledAt > now) await pause(scheduledAt - now)
 }
 
-async function fetchChart(market, symbol) {
+async function fetchChart(market, symbol, entity) {
   for (let attempt = 0; attempt < 4; attempt += 1) {
     await waitForChartSlot()
 
-    const endpoint = market === 'US' ? '/api/us/stocks' : '/api/stocks'
-    const response = await fetch(`${apiOrigin}${endpoint}/${encodeURIComponent(symbol)}/chart`, {
+    const marketPrefix = market === 'US' ? '/api/us' : '/api'
+    const response = await fetch(`${apiOrigin}${marketPrefix}/${entity}/${encodeURIComponent(symbol)}/chart`, {
       headers: {
         Accept: 'application/json',
         Referer: market === 'US' ? 'https://screeningmantis.com/us' : 'https://screeningmantis.com/',
@@ -104,7 +123,9 @@ async function fetchChart(market, symbol) {
     // in the scanner, so save an empty chart and let the UI show its empty state.
     if ([400, 404, 422].includes(response.status)) {
       const unavailable = { symbol, candles: [], weekly: { candles: [] } }
-      const directory = market === 'US' ? usChartDirectory : chartDirectory
+      const directory = entity === 'indices'
+        ? market === 'US' ? usIndexChartDirectory : indexChartDirectory
+        : market === 'US' ? usChartDirectory : chartDirectory
       await writeFile(path.join(directory, `${chartFileKey(symbol)}.json`), `${JSON.stringify(unavailable)}\n`)
       chartCompleted += 1
       if (chartCompleted % 100 === 0 || chartCompleted === chartJobs.length) {
@@ -115,7 +136,9 @@ async function fetchChart(market, symbol) {
     if (!response.ok) throw new Error(`Chart request for ${symbol} failed (${response.status})`)
 
     const data = await response.json()
-    const directory = market === 'US' ? usChartDirectory : chartDirectory
+    const directory = entity === 'indices'
+      ? market === 'US' ? usIndexChartDirectory : indexChartDirectory
+      : market === 'US' ? usChartDirectory : chartDirectory
     await writeFile(path.join(directory, `${chartFileKey(symbol)}.json`), `${JSON.stringify(data)}\n`)
     chartCompleted += 1
     if (chartCompleted % 100 === 0 || chartCompleted === chartJobs.length) {
@@ -126,9 +149,13 @@ async function fetchChart(market, symbol) {
   throw new Error(`Chart request for ${symbol} exhausted its retries`)
 }
 
-async function fetchUsChartAccess(symbol) {
-  const filePath = path.join(usChartAccessDirectory, `${chartFileKey(symbol)}.json`)
-  const endpoint = `${apiOrigin}/api/us/stocks/${encodeURIComponent(symbol)}/chart-access`
+async function fetchChartAccess(market, entity, symbol) {
+  const marketPrefix = market === 'US' ? '/api/us' : '/api'
+  const endpoint = `${apiOrigin}${marketPrefix}/${entity}/${encodeURIComponent(symbol)}/chart-access`
+  const directory = entity === 'indices'
+    ? market === 'US' ? usIndexChartAccessDirectory : indexChartAccessDirectory
+    : usChartAccessDirectory
+  const filePath = path.join(directory, `${chartFileKey(symbol)}.json`)
   let data = {}
 
   for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -137,7 +164,7 @@ async function fetchUsChartAccess(symbol) {
       const response = await fetch(endpoint, {
         headers: {
           Accept: 'application/json',
-          Referer: 'https://screeningmantis.com/us',
+          Referer: market === 'US' ? 'https://screeningmantis.com/us' : 'https://screeningmantis.com/',
           'User-Agent': 'Mozilla/5.0 (compatible; VELTRIX-Pages/1.0)',
         },
         signal: AbortSignal.timeout(30_000),
@@ -167,21 +194,23 @@ async function chartWorker() {
     const job = chartJobs[chartCursor]
     chartCursor += 1
     try {
-      await fetchChart(job.market, job.symbol)
-      if (job.market === 'US') await fetchUsChartAccess(job.symbol)
+      await fetchChart(job.market, job.symbol, job.entity)
+      if (job.entity === 'indices' || (job.entity === 'stocks' && job.market === 'US')) {
+        await fetchChartAccess(job.market, job.entity, job.symbol)
+      }
     } catch (error) {
-      chartFailures.push(error instanceof Error ? `${job.market} ${job.symbol}: ${error.message}` : `Chart request for ${job.market} ${job.symbol} failed`)
+      chartFailures.push(error instanceof Error ? `${job.market} ${job.entity} ${job.symbol}: ${error.message}` : `Chart request for ${job.market} ${job.entity} ${job.symbol} failed`)
     }
   }
 }
 
-console.log(`Fetching chart history for ${chartJobs.length} stocks (${chartSymbolsByMarket.IN.size} IN, ${chartSymbolsByMarket.US.size} US)`)
+console.log(`Fetching chart history for ${chartJobs.length} items (${chartSymbolsByMarket.IN.size} IN stocks, ${chartSymbolsByMarket.US.size} US stocks, ${indexSymbolsByMarket.IN.size} IN indices, ${indexSymbolsByMarket.US.size} US indices)`)
 await Promise.all(Array.from({ length: Math.min(8, chartJobs.length) }, () => chartWorker()))
 if (chartFailures.length > 0) {
   throw new Error(`${chartFailures.length} chart history requests failed. First failure: ${chartFailures[0]}`)
 }
 if (chartAccessCompleted > 0) {
-  console.log(`Saved US chart-access data for ${chartAccessCompleted} stocks (${chartAccessUnavailable} unavailable; chart overlays will use calculated values for those)`)
+  console.log(`Saved chart-access data for ${chartAccessCompleted} items (${chartAccessUnavailable} unavailable; chart overlays will use calculated values for those)`)
 }
 
 // GitHub Pages has no signed-in user session. Keep the index watchlist empty

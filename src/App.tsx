@@ -96,6 +96,7 @@ function App() {
   const [marketHealth, setMarketHealth] = useState(true)
   const [copied, setCopied] = useState(false)
   const [chartSymbol, setChartSymbol] = useState<string | null>(null)
+  const [indexChartTarget, setIndexChartTarget] = useState<{ symbol: string; name: string; chg1d: number | null } | null>(null)
   const tableScrollRef = useRef<HTMLDivElement | null>(null)
   const getRowPrice = (row: ScannerRow) => market === 'US' ? row.currentClose ?? row.exchangeClose : row.exchangeClose ?? row.currentClose
   useEffect(() => {
@@ -289,6 +290,7 @@ function App() {
               <ToggleButtonGroup exclusive value={market} onChange={(_, value: MarketCode | null) => {
                 if (!value || value === market) return
                 setMarket(value)
+                setIndexChartTarget(null)
                 setMarketCapFilter('All market cap')
                 setSectorFilter('All sector')
                 setSegmentFilter('all')
@@ -308,7 +310,7 @@ function App() {
               const indexClose = item?.exchangeClose ?? item?.currentClose
               const indexChange = item?.chg1d
               const changeTone = indexChange == null || indexChange === 0 ? 'neutral' : indexChange > 0 ? 'positive' : 'negative'
-              return <Box className="index-item" key={symbol}><Typography>{name}</Typography><strong>{indexClose == null ? '—' : indexClose.toLocaleString(market === 'US' ? 'en-US' : 'en-IN', { maximumFractionDigits: 2 })}</strong><b className={`index-change-${changeTone}`}>{indexChange == null ? '—' : `${indexChange > 0 ? '+' : ''}${indexChange.toFixed(2)}%`}</b></Box>
+              return <Box component="button" type="button" className="index-item" key={symbol} aria-label={`Open ${name} chart`} onClick={() => { setChartSymbol(null); setIndexChartTarget({ symbol, name, chg1d: indexChange ?? null }) }}><Typography>{name}</Typography><strong>{indexClose == null ? '—' : indexClose.toLocaleString(market === 'US' ? 'en-US' : 'en-IN', { maximumFractionDigits: 2 })}</strong><b className={`index-change-${changeTone}`}>{indexChange == null ? '—' : `${indexChange > 0 ? '+' : ''}${indexChange.toFixed(2)}%`}</b></Box>
             })}
           </Paper>
           <Paper variant="outlined" className="health-grid">
@@ -413,6 +415,7 @@ function App() {
           </Paper>
           </>}
           {chartStock && <StockChartModal stock={chartStock} companyName={marketData?.companyNames[chartStock.symbol] || chartStock.symbol} market={market} previousSymbol={chartIndex > 0 ? tableRows[chartIndex - 1]?.symbol : undefined} nextSymbol={chartIndex < tableRows.length - 1 ? tableRows[chartIndex + 1]?.symbol : undefined} onNavigate={setChartSymbol} onClose={() => setChartSymbol(null)} />}
+          {indexChartTarget && <StockChartModal stock={{ symbol: indexChartTarget.symbol, chg1d: indexChartTarget.chg1d }} companyName={indexChartTarget.name} market={market} kind="index" onNavigate={() => undefined} onClose={() => setIndexChartTarget(null)} />}
         </Box>
       </Box>
     </ThemeProvider>

@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import {
+  loadIndexChart,
+  loadIndexChartAccess,
   loadStockChart,
   loadStockChartAccess,
   type ChartPivotStep,
   type StockChartCandle,
   type StockChartResponse,
   type StockChartSeries,
-  type ScannerRow,
 } from './api'
 
 type Timeframe = 'daily' | 'weekly'
@@ -15,9 +16,18 @@ type PivotLevel = 'r1' | 'pp' | 's1'
 type ChartPrefs = { timeframe: Timeframe; range: ChartRange; emas: number[]; pivots: boolean; darvas: boolean; fractal: boolean }
 
 type ChartModalProps = {
-  stock: ScannerRow
+  stock: {
+    symbol: string
+    sector?: string | null
+    marketCapCr?: number | null
+    marketCapUsd?: number | null
+    candleDate?: string
+    chg1d?: number | null
+    w52HighDist?: number | null
+  }
   companyName: string
   market: 'IN' | 'US'
+  kind?: 'stock' | 'index'
   previousSymbol?: string
   nextSymbol?: string
   onNavigate: (symbol: string) => void
@@ -371,7 +381,7 @@ function ChartCheckbox({ label, checked, color, onChange }: { label: string; che
   return <label className="chart-option"><input type="checkbox" checked={checked} onChange={onChange} style={color ? { accentColor: color } : undefined} /><span>{label}</span></label>
 }
 
-function StockChartModal({ stock, companyName, market, previousSymbol, nextSymbol, onNavigate, onClose }: ChartModalProps) {
+function StockChartModal({ stock, companyName, market, kind = 'stock', previousSymbol, nextSymbol, onNavigate, onClose }: ChartModalProps) {
   const [chart, setChart] = useState<StockChartResponse | null>(null)
   const [access, setAccess] = useState<Awaited<ReturnType<typeof loadStockChartAccess>> | null>(null)
   const [loading, setLoading] = useState(true)
@@ -384,15 +394,17 @@ function StockChartModal({ stock, companyName, market, previousSymbol, nextSymbo
     setAccess(null)
     setLoading(true)
     setChartError(null)
-    loadStockChart(stock.symbol, controller.signal, market)
+    const loadChart = kind === 'index' ? loadIndexChart : loadStockChart
+    const loadChartAccess = kind === 'index' ? loadIndexChartAccess : loadStockChartAccess
+    loadChart(stock.symbol, controller.signal, market)
       .then(result => setChart(result))
       .catch(error => { if (!controller.signal.aborted) setChartError(error instanceof Error ? error.message : 'Unable to load chart data') })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
-    loadStockChartAccess(stock.symbol, controller.signal, market)
+    loadChartAccess(stock.symbol, controller.signal, market)
       .then(result => setAccess(result))
       .catch(() => undefined)
     return () => controller.abort()
-  }, [market, stock.symbol])
+  }, [kind, market, stock.symbol])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -419,6 +431,9 @@ function StockChartModal({ stock, companyName, market, previousSymbol, nextSymbo
   const latestChange = previousClose && lastPoint ? ((lastPoint.candle.close - previousClose) / previousClose) * 100 : stock.chg1d
   const currencySymbol = market === 'US' ? '$' : '₹'
   const marketCap = market === 'US' ? (stock.marketCapUsd ?? 0) / 1_000_000_000 : stock.marketCapCr ?? 0
+  const instrumentSubtitle = kind === 'index'
+    ? `${companyName} · ${market === 'US' ? 'US market index' : 'Indian market index'}`
+    : `${companyName} · ${stock.sector ?? 'Equity'} · M.Cap ${currencySymbol}${marketCap.toLocaleString(market === 'US' ? 'en-US' : 'en-IN', { maximumFractionDigits: 0 })}${market === 'US' ? 'B' : ' Cr'}`
   const pivotName = lastPoint?.pivot && lastPoint.candle.close > (lastPoint.pivot.r2 ?? Number.POSITIVE_INFINITY) ? 'R2' : lastPoint?.pivot && lastPoint.candle.close > (lastPoint.pivot.r1 ?? Number.POSITIVE_INFINITY) ? 'R1' : lastPoint?.pivot && lastPoint.candle.close > (lastPoint.pivot.pp ?? Number.POSITIVE_INFINITY) ? 'PP' : 'S1'
 
   const setPref = <K extends keyof ChartPrefs>(key: K, value: ChartPrefs[K]) => setPrefs(current => ({ ...current, [key]: value }))
@@ -429,10 +444,10 @@ function StockChartModal({ stock, companyName, market, previousSymbol, nextSymbo
   const resetPrefs = () => setPrefs(defaultPrefs)
 
   return <div className="stock-chart-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
-    <section className="stock-chart-dialog" role="dialog" aria-modal="true" aria-label={`${stock.symbol} chart`}>
-      <header className="stock-chart-brandbar"><div className="stock-chart-brand"><img src={`${import.meta.env.BASE_URL}veltrix-logo.svg`} alt="VELTRIX" /></div><div className="stock-chart-head-actions"><span className="chart-count">{stock.symbol}</span><button type="button" className="chart-close-button" aria-label="Close chart" onClick={onClose}>×</button></div></header>
-      <div className="stock-chart-summary"><div className="stock-chart-identity"><div><h2>{stock.symbol}</h2><span>{companyName} · {stock.sector} · M.Cap {currencySymbol}{marketCap.toLocaleString(market === 'US' ? 'en-US' : 'en-IN', { maximumFractionDigits: 0 })}{market === 'US' ? 'B' : ' Cr'}</span></div><div className="stock-chart-quote"><strong>{currencySymbol}{lastPoint ? formatPrice(lastPoint.candle.close, market) : '—'}</strong><b className={(latestChange ?? 0) >= 0 ? 'chart-positive' : 'chart-negative'}>{latestChange == null ? '—' : `${latestChange > 0 ? '+' : ''}${latestChange.toFixed(2)}%`}</b><small>{lastPoint?.candle.date ?? stock.candleDate}</small></div></div>
-        <div className="stock-chart-metrics"><span>D: RSI {lastRsi == null ? '—' : lastRsi.toFixed(1)}</span><span>W: RSI {weeklyRsiValue == null ? '—' : weeklyRsiValue.toFixed(1)}</span><span className="chart-metric-pivot">D: {pivotName}</span><span className="chart-metric-high">52W High: {stock.w52HighDist == null ? '—' : `${stock.w52HighDist.toFixed(1)}%`}</span></div>
+    <section className="stock-chart-dialog" role="dialog" aria-modal="true" aria-label={`${companyName} chart`}>
+      <header className="stock-chart-brandbar"><div className="stock-chart-brand"><img src={`${import.meta.env.BASE_URL}veltrix-logo.svg`} alt="VELTRIX" /></div><div className="stock-chart-head-actions"><span className="chart-count">{kind === 'index' ? 'INDEX' : stock.symbol}</span><button type="button" className="chart-close-button" aria-label="Close chart" onClick={onClose}>×</button></div></header>
+      <div className="stock-chart-summary"><div className="stock-chart-identity"><div><h2>{stock.symbol}</h2><span>{instrumentSubtitle}</span></div><div className="stock-chart-quote"><strong>{currencySymbol}{lastPoint ? formatPrice(lastPoint.candle.close, market) : '—'}</strong><b className={(latestChange ?? 0) >= 0 ? 'chart-positive' : 'chart-negative'}>{latestChange == null ? '—' : `${latestChange > 0 ? '+' : ''}${latestChange.toFixed(2)}%`}</b><small>{lastPoint?.candle.date ?? stock.candleDate}</small></div></div>
+        <div className="stock-chart-metrics"><span>D: RSI {lastRsi == null ? '—' : lastRsi.toFixed(1)}</span><span>W: RSI {weeklyRsiValue == null ? '—' : weeklyRsiValue.toFixed(1)}</span><span className="chart-metric-pivot">D: {pivotName}</span>{kind === 'stock' && <span className="chart-metric-high">52W High: {stock.w52HighDist == null ? '—' : `${stock.w52HighDist.toFixed(1)}%`}</span>}</div>
       </div>
       <div className="stock-chart-toolbar">
         <button type="button" className="chart-nav-button" disabled={!previousSymbol} aria-label="Previous stock" onClick={() => previousSymbol && onNavigate(previousSymbol)}>‹</button>

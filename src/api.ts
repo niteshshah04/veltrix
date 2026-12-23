@@ -222,19 +222,27 @@ function withApiBase(path: string) {
   if (!path.startsWith('/api/')) return path
   if (apiBaseUrl) return `${apiBaseUrl}${path}`
   if (import.meta.env.PROD) {
-    const stockChartMatch = /^\/api\/(us\/)?stocks\/([^/]+)\/chart$/.exec(path)
-    if (stockChartMatch) {
-      const isUs = Boolean(stockChartMatch[1])
-      const symbol = decodeURIComponent(stockChartMatch[2])
+    const chartMatch = /^\/api\/(us\/)?(stocks|indices)\/([^/]+)\/chart$/.exec(path)
+    if (chartMatch) {
+      const isUs = Boolean(chartMatch[1])
+      const entity = chartMatch[2]
+      const symbol = decodeURIComponent(chartMatch[3])
       const fileKey = encodeURIComponent(symbol).replace(/%/g, '_')
-      const dataPath = isUs ? `us-charts/${fileKey}.json` : `charts/${fileKey}.json`
+      const dataPath = entity === 'indices'
+        ? isUs ? `us-index-charts/${fileKey}.json` : `index-charts/${fileKey}.json`
+        : isUs ? `us-charts/${fileKey}.json` : `charts/${fileKey}.json`
       return `${import.meta.env.BASE_URL}data/${dataPath}?refresh=${Date.now()}`
     }
-    const usChartAccessMatch = /^\/api\/us\/stocks\/([^/]+)\/chart-access$/.exec(path)
-    if (usChartAccessMatch) {
-      const symbol = decodeURIComponent(usChartAccessMatch[1])
+    const chartAccessMatch = /^\/api\/(us\/)?(stocks|indices)\/([^/]+)\/chart-access$/.exec(path)
+    if (chartAccessMatch) {
+      const isUs = Boolean(chartAccessMatch[1])
+      const entity = chartAccessMatch[2]
+      const symbol = decodeURIComponent(chartAccessMatch[3])
       const fileKey = encodeURIComponent(symbol).replace(/%/g, '_')
-      return `${import.meta.env.BASE_URL}data/us-chart-access/${fileKey}.json?refresh=${Date.now()}`
+      const dataPath = entity === 'indices'
+        ? isUs ? `us-index-chart-access/${fileKey}.json` : `index-chart-access/${fileKey}.json`
+        : isUs ? `us-chart-access/${fileKey}.json` : null
+      if (dataPath) return `${import.meta.env.BASE_URL}data/${dataPath}?refresh=${Date.now()}`
     }
     const file = staticApiFiles[path]
     if (!file) throw new Error(`No static market-data file is configured for ${path}`)
@@ -284,6 +292,16 @@ export function loadStockChart(symbol: string, signal: AbortSignal, market: Mark
 export function loadStockChartAccess(symbol: string, signal: AbortSignal, market: MarketCode = 'IN') {
   const marketPrefix = market === 'US' ? '/api/us' : '/api'
   return getJson<StockChartAccess>(`${marketPrefix}/stocks/${encodeURIComponent(symbol)}/chart-access`, signal)
+}
+
+export function loadIndexChart(symbol: string, signal: AbortSignal, market: MarketCode = 'IN') {
+  const marketPrefix = market === 'US' ? '/api/us' : '/api'
+  return getJson<StockChartResponse>(`${marketPrefix}/indices/${encodeURIComponent(symbol)}/chart`, signal)
+}
+
+export function loadIndexChartAccess(symbol: string, signal: AbortSignal, market: MarketCode = 'IN') {
+  const marketPrefix = market === 'US' ? '/api/us' : '/api'
+  return getJson<StockChartAccess>(`${marketPrefix}/indices/${encodeURIComponent(symbol)}/chart-access`, signal)
 }
 
 async function getApiResult<T>(path: string, signal: AbortSignal): Promise<ApiResult<T>> {
