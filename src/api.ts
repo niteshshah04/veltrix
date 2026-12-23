@@ -222,6 +222,12 @@ function withApiBase(path: string) {
   if (!path.startsWith('/api/')) return path
   if (apiBaseUrl) return `${apiBaseUrl}${path}`
   if (import.meta.env.PROD) {
+    const stockChartMatch = /^\/api\/stocks\/([^/]+)\/chart$/.exec(path)
+    if (stockChartMatch) {
+      const symbol = decodeURIComponent(stockChartMatch[1])
+      const fileKey = encodeURIComponent(symbol).replace(/%/g, '_')
+      return `${import.meta.env.BASE_URL}data/charts/${fileKey}.json?refresh=${Date.now()}`
+    }
     const file = staticApiFiles[path]
     if (!file) throw new Error(`No static market-data file is configured for ${path}`)
     return `${import.meta.env.BASE_URL}data/${file}?refresh=${Date.now()}`

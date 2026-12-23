@@ -22,12 +22,12 @@ Switching the market selector to US loads `/api/us/scanner/snapshot`, `/api/us/s
 
 The Sectors tab loads `/api/sector-indices`, `/api/sector-indices/constituents`, `/api/sector-cmf`, `/api/sector-share/history?limit=15`, and `/api/user/index-watchlist` when opened. The watchlist endpoint requires a signed-in session. The supplied APIs do not include mutual fund flow data or historical stock advance/decline data, so those views identify the missing data instead of presenting estimates as source values.
 
-The public API is same-origin on Screening Mantis and does not provide cross-origin browser access. GitHub Pages cannot run the Vite proxy, so the Pages workflow fetches public API snapshots server-side before building and serves those snapshots from the site. The browser loads the generated files from the site's `/data/` directory, avoiding unsupported `/api` requests on GitHub Pages. Data refreshes on each deployment and weekdays at 10:15 UTC. The signed-in index watchlist remains empty on static hosting.
+The public API is same-origin on Screening Mantis and does not provide cross-origin browser access. GitHub Pages cannot run the Vite proxy, so the Pages workflow fetches public API snapshots server-side before building and serves those snapshots from the site. It also saves stock chart history under `/data/charts/`, which the browser loads by ticker on GitHub Pages. The session-gated chart-access endpoint is unavailable on static hosting, so chart overlays are calculated from candle history there. Data refreshes on each deployment and weekdays at 10:15 UTC. The signed-in index watchlist remains empty on static hosting.
 
 ## Deploy to GitHub Pages
 
 The workflow in `.github/workflows/deploy-pages.yml` builds and deploys the app when changes are pushed to `main`. In the repository's Pages settings, choose **GitHub Actions** as the build and deployment source. Vite uses relative asset paths so the site works from a project path such as `https://niteshshah04.github.io/VELTRIX/`.
 
-GitHub Pages only serves static files; it does not run the Vite API proxy. The Pages workflow downloads the public market data before building, so no browser API proxy or repository variable is needed.
+GitHub Pages only serves static files; it does not run the Vite API proxy. The Pages workflow downloads the public market and chart data before building, so no browser API proxy or repository variable is needed.
 
-Create a production Pages build with `npm run build:pages`, then preview it with `npm run preview`. `npm run build` creates the app bundle without fetching the Pages data snapshots.
+Create a production Pages build with `npm run build:pages`, then preview it with `npm run preview`. `npm run build` creates the app bundle without fetching the Pages data files.
